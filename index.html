@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLL and OLL trainer</title>
+<meta name="author" content="David Wei">
+<link rel="stylesheet" href="styles.css">
+<style>
+  twisty-player { width: 100%; }
+  .tabs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-foreground); }
+  .row { cursor: pointer; }
+  .row:hover { background: var(--muted); }
+  .row.active { background: var(--accent); }
+  .thumb { width: 64px; height: 64px; flex: none; }
+  .moves-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+<h1>PLL and OLL trainer</h1>
+<p class="text-muted-foreground text-ui-sm">Cases are sorted from most to least likely, so the first ones you learn come up most often in solves. Click a case to watch it on the 3D cube, then tick it once you know it.</p>
+
+<div class="tabs flex flex-wrap gap-2" role="tablist">
+  <button data-tab="pll" aria-pressed="true">PLL (21)</button>
+  <button data-tab="oll" aria-pressed="false">OLL (57)</button>
+  <button data-tab="practice" aria-pressed="false">Practice</button>
+  <button data-tab="notation" aria-pressed="false">Notation</button>
+</div>
+
+<section id="learn">
+  <div class="card">
+    <h3 id="case-title">Case</h3>
+    <twisty-player id="player" puzzle="3x3x3" experimental-setup-alg="z2" viewer-link="none" experimental-setup-anchor="end" hint-facelets="floating" background="none" control-panel="bottom-row" camera-latitude="32" style="height: 300px"></twisty-player>
+    <div class="flex flex-wrap items-center gap-2 text-ui-sm">
+      <span class="tag" id="case-prob"></span>
+      <span class="tag" id="case-moves"></span>
+      <span class="tag" id="case-group"></span>
+    </div>
+    <p class="text-ui-sm" id="case-hint"></p>
+    <div class="text-ui-sm" style="font-family: var(--font-mono, monospace); font-size: 15px">
+      <twisty-alg-viewer id="alg-viewer" for="player"></twisty-alg-viewer>
+    </div>
+    <p class="text-ui-xs text-muted-foreground">The highlighted move is the one playing. The faded stickers floating beside the cube are the back faces, so you can see every piece move.</p>
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="prev">Previous</button>
+      <button id="next">Next</button>
+      <label class="flex items-center gap-1 text-ui-sm">Speed
+        <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+      </label>
+      <label class="flex items-center gap-1 text-ui-sm"><input type="checkbox" id="learned-box"> Learned</label>
+    </div>
+  </div>
+
+  <p class="text-ui-xs text-muted-foreground" id="how-to-read"></p>
+  <p class="text-ui-sm" id="progress"></p>
+  <div id="list"></div>
+</section>
+
+<section id="practice" hidden>
+  <div class="card">
+    <h3>Practice</h3>
+    <div class="flex flex-wrap items-center gap-3 text-ui-sm">
+      <label class="flex items-center gap-1">Set
+        <select id="p-set"><option value="pll">PLL</option><option value="oll">OLL</option><option value="both">Both</option></select>
+      </label>
+      <label class="flex items-center gap-1"><input type="checkbox" id="p-learned" checked> Only cases I've learned</label>
+    </div>
+    <p class="text-ui-xs text-muted-foreground">Cases come up as often as they would in real solves, turned to a random angle. Name the case and do the algorithm on your cube, then reveal to check.</p>
+    <twisty-player id="p-player" puzzle="3x3x3" viewer-link="none" hint-facelets="floating" background="none" control-panel="none" camera-latitude="32" style="height: 280px"></twisty-player>
+    <p class="text-ui-sm" id="p-answer"></p>
+    <div class="flex flex-wrap gap-2">
+      <button id="p-reveal">Reveal and play</button>
+      <button id="p-next">Next case</button>
+    </div>
+    <p class="text-ui-sm text-muted-foreground" id="p-score"></p>
+  </div>
+</section>
+
+<section id="notation" hidden>
+  <div class="card">
+    <h3>Notation</h3>
+    <p class="text-ui-sm">Each letter is a face, turned a quarter turn clockwise as if you were looking straight at that face. An apostrophe (R′) means counterclockwise, and a 2 (R2) means a half turn. Lowercase (r) turns two layers at once. M is the middle slice, turned the same way as L. x, y and z turn the whole cube, the same way as R, U and F. Click a move to watch it.</p>
+    <twisty-player id="n-player" puzzle="3x3x3" experimental-setup-alg="z2" viewer-link="none" background="none" control-panel="none" camera-latitude="32" style="height: 240px"></twisty-player>
+    <p class="text-ui-sm" id="n-label">Pick a move.</p>
+    <div class="moves-grid" id="n-moves"></div>
+  </div>
+</section>
+
+<script type="module" src="./app.js"></script>
+</main>
+</body>
+</html>
