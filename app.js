@@ -2,14 +2,15 @@ import { Alg } from "./entry.js";
 import { DATA } from "./data.js";
 
 const $ = (id) => document.getElementById(id);
-const store = JSON.parse(localStorage.getItem("ll-learned") || "{}");
+const SEED = ["Aa", "Ab", "F", "Gd", "Ra", "Rb", "T", "H", "Ua", "Ub", "Z"];
+const store = JSON.parse(localStorage.getItem("ll-learned") || "null") || Object.fromEntries(SEED.map((id) => [id, true]));
 const save = () => localStorage.setItem("ll-learned", JSON.stringify(store));
 const pretty = (alg) => alg.replace(/'/g, "′");
 const odds = (c) => `1 in ${Math.round(c.den / c.n)} solves (${((100 * c.n) / c.den).toFixed(1)}%)`;
 
 const READ = {
   pll: "How to read the side stickers: headlights are two matching corner stickers with a different color between them. A bar is all three stickers on a side the same color. A block is two matching stickers next to each other.",
-  oll: "Every OLL case is listed with the shape the yellow stickers make on top. Grey stickers in the picture aren't yellow, so you only have to look for the yellow pattern.",
+  oll: "Every OLL case is listed with the shape the white stickers make on top. Grey stickers in the picture aren't white, so you only have to look for the white pattern.",
 };
 
 let tab = "pll";
@@ -26,7 +27,8 @@ function show(i, play = true) {
   $("case-prob").textContent = odds(c);
   $("case-moves").textContent = `${c.moves} moves`;
   $("case-group").textContent = c.group;
-  $("case-hint").textContent = tab === "pll" ? `What to look for: ${c.hint}.` : `Shape on top: ${c.group}. ${c.edges} of 4 edges already yellow on top.`;
+  $("case-hint").textContent = tab === "pll" ? `What to look for: ${c.hint}.` : `Shape on top: ${c.group}. ${c.edges} of 4 edges already white on top.`;
+  player.experimentalSetupAlg = c.setup;
   player.alg = c.alg;
   player.timestamp = 0;
   $("learned-box").checked = !!store[c.id];
@@ -34,7 +36,7 @@ function show(i, play = true) {
   if (play) setTimeout(() => player.play(), 600);
 }
 
-const COLORS = { Y: "#ffd500", G: "#009b48", O: "#ff5800", B: "#0046ad", R: "#c41e3a" };
+const COLORS = { Y: "#ffffff", G: "#009b48", O: "#ff5800", B: "#0046ad", R: "#c41e3a" };
 function thumb(c, onlyYellow) {
   const rows = c.grid.split(";").map((r) => r.split(","));
   let out = `<svg viewBox="0 0 50 50" width="64" height="64" role="img" aria-label="${c.name} pattern">`;
@@ -120,7 +122,7 @@ function nextPractice() {
   practiceCase = pool.find((c) => (r -= c.n / c.den) < 0) || pool[pool.length - 1];
   pAuf = ["", "U", "U2", "U'"][Math.floor(Math.random() * 4)];
   pPlayer.experimentalSetupAnchor = "start";
-  pPlayer.experimentalSetupAlg = `z2 ${new Alg(practiceCase.alg).invert().toString()} ${pAuf}`;
+  pPlayer.experimentalSetupAlg = `${practiceCase.setup} ${pAuf}`;
   pPlayer.alg = "";
   pPlayer.timestamp = 0;
   $("p-answer").textContent = note;
