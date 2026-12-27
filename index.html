@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=10">
+<link rel="stylesheet" href="./styles.css?v=11">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -77,6 +77,7 @@
           <button type="button" class="t-btn" id="t-loop" aria-pressed="false" title="Loop: replays from the case, pausing on it each time (O)" aria-label="Loop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1"/></svg></button>
           <div class="speed" role="radiogroup" aria-label="Speed" id="speed">
             <button type="button" role="radio" data-speed="0.5" aria-checked="false">½×</button>
+            <button type="button" role="radio" data-speed="0.75" aria-checked="false" aria-label="0.75 times">¾×</button>
             <button type="button" role="radio" data-speed="1" aria-checked="true">1×</button>
             <button type="button" role="radio" data-speed="1.5" aria-checked="false">1.5×</button>
             <button type="button" role="radio" data-speed="2" aria-checked="false">2×</button>
@@ -257,6 +258,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="confetti" id="confetti" aria-hidden="true"></div>
 
-<script type="module" src="./app.js?v=10"></script>
+<script type="module" src="./app.js?v=11"></script>
 </body>
 </html>

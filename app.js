@@ -1,5 +1,5 @@
 import { Alg } from "./entry.js";
-import { DATA } from "./data.js?v=10";
+import { DATA } from "./data.js?v=11";
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -762,10 +762,10 @@ document.addEventListener("keydown", (e) => {
     if (k === " ") { e.preventDefault(); $("n-replay").click(); }
   }
 });
-const SPEEDS = [0.5, 1, 1.5, 2];
+const SPEEDS = [0.5, 0.75, 1, 1.5, 2];
 function bumpSpeed(d) {
   const i = SPEEDS.indexOf(prefs.speed);
-  const n = SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? 1 : i) + d))];
+  const n = SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? SPEEDS.indexOf(1) : i) + d))];
   setSpeed(n); toast(`Speed ${n}×`);
 }
 
