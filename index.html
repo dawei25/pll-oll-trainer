@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=14">
+<link rel="stylesheet" href="./styles.css?v=16">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -89,6 +89,7 @@
         <div class="alg-box">
           <div class="alg-top">
             <span class="label">Algorithm</span>
+            <div class="seg small alt-switch" id="alt-switch" role="radiogroup" aria-label="Which algorithm" hidden></div>
             <button type="button" class="copy-btn" id="copy-btn" title="Copy algorithm (C)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Copy</span></button>
           </div>
           <div class="alg-text"><twisty-alg-viewer id="alg-viewer" for="player"></twisty-alg-viewer></div>
@@ -277,6 +278,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="confetti" id="confetti" aria-hidden="true"></div>
 
-<script type="module" src="./app.js?v=14"></script>
+<script type="module" src="./app.js?v=16"></script>
 </body>
 </html>

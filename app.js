@@ -1,5 +1,5 @@
 import { Alg } from "./entry.js";
-import { DATA } from "./data.js?v=14";
+import { DATA } from "./data.js?v=16";
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -12,6 +12,17 @@ const store = load("ll-learned", null) || Object.fromEntries(SEED.map((id) => [i
 const save = () => localStorage.setItem("ll-learned", JSON.stringify(store));
 const pstore = load("ll-practice", {}); // { id: { g, m, t, c } }
 const savePractice = () => localStorage.setItem("ll-practice", JSON.stringify(pstore));
+/* Cases with alternative algorithms (e.g. Ja done as a left-hand Jb). The chosen version is copied onto
+   the case, so everything else (player, thumbnails, practice, combos) just reads c.alg, c.setup, ... */
+const altPref = load("ll-alts", {});
+const VARIANT_KEYS = ["alg", "setup", "auf", "grid", "moves", "hint", "sides"];
+function applyVariant(c) {
+  if (!c.alts) return;
+  const i = Math.min(c.alts.length - 1, Math.max(0, altPref[c.id] ?? c.altDefault ?? 0));
+  for (const k of VARIANT_KEYS) if (k in c.alts[i]) c[k] = c.alts[i][k];
+  c.altIdx = i;
+}
+[...DATA.pll, ...DATA.oll].forEach(applyVariant);
 const prefs = Object.assign({ speed: 1, loop: false, focus: false, tab: "pll", learnTab: "pll", view: "compact", cur: { pll: 0, oll: 0 }, pset: "pll", plearned: true, pweak: false }, load("ll-prefs", {}));
 if (!["compact", "cards", "list"].includes(prefs.view)) prefs.view = "compact";
 prefs.cur = Object.assign({ pll: 0, oll: 0 }, prefs.cur);
@@ -236,17 +247,23 @@ function tailNote(c) {
   if (REGRIP[c.id]) parts.push(`The final <code>${pretty(REGRIP[c.id])}</code> just turns the whole cube back to yellow on top, green in front.`);
   return parts.join(" ");
 }
+let regripCtx = null;
+function computeRegrip(c) {
+  if (!regripCtx) return;
+  const { kp, ref, rots } = regripCtx;
+  delete REGRIP[c.id];
+  const end = kp.defaultPattern().applyAlg(c.setup).applyAlg(fullAlg(c));
+  if (end.isIdentical(ref)) return;
+  const r = rots.find((x) => x && end.applyAlg(x).isIdentical(ref));
+  if (r) REGRIP[c.id] = r;
+}
 customElements.whenDefined("twisty-player").then(async () => {
   const kp = await player.experimentalModel.kpuzzle.get();
   const ref = kp.defaultPattern().applyAlg("z2");
   const rots = [];
   for (const a of ["", "x", "x'", "x2", "z", "z'"]) for (const b of ["", "y", "y'", "y2"]) rots.push(`${a} ${b}`.trim());
-  for (const c of [...DATA.pll, ...DATA.oll]) {
-    const end = kp.defaultPattern().applyAlg(c.setup).applyAlg(fullAlg(c));
-    if (end.isIdentical(ref)) continue;
-    const r = rots.find((x) => x && end.applyAlg(x).isIdentical(ref));
-    if (r) REGRIP[c.id] = r;
-  }
+  regripCtx = { kp, ref, rots };
+  for (const c of [...DATA.pll, ...DATA.oll]) computeRegrip(c);
   segCache.clear(); // tails ("Turn back") depend on REGRIP
   // Refresh the case on stage if it needs a regrip (it is still at rest at this point).
   if (!$("learn").hidden && REGRIP[curCase().id] && !info.playing) show(curIdx(), { scroll: false });
@@ -510,11 +527,31 @@ $("combo-add").addEventListener("submit", (e) => {
 });
 
 /* ------------------------------------------------------------------ learn view */
+function renderAltSwitch(c) {
+  const box = $("alt-switch");
+  if (!c.alts) { box.hidden = true; box.innerHTML = ""; return; }
+  box.hidden = false;
+  box.innerHTML = "";
+  c.alts.forEach((v, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(i === c.altIdx));
+    b.textContent = v.label;
+    b.onclick = () => {
+      if (i === c.altIdx) return;
+      altPref[c.id] = i; localStorage.setItem("ll-alts", JSON.stringify(altPref));
+      applyVariant(c); computeRegrip(c); segCache.delete(c.id);
+      renderLists(); show(curIdx(), { scroll: false });
+    };
+    box.append(b);
+  });
+}
 function show(i, { scroll = true } = {}) {
   const s = set();
   const idx = ((i % s.length) + s.length) % s.length;
   prefs.cur[learnTab] = idx; savePrefs();
   const c = s[idx];
+  renderAltSwitch(c);
   clearTimers();
   player.pause();
   player.experimentalSetupAnchor = "start";
