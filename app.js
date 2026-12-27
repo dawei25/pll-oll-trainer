@@ -1,5 +1,5 @@
 import { Alg } from "./entry.js";
-import { DATA } from "./data.js";
+import { DATA } from "./data.js?v=6";
 
 const $ = (id) => document.getElementById(id);
 const SEED = ["Aa", "Ab", "F", "Gd", "Ra", "Rb", "T", "H", "Ua", "Ub", "Z"];
@@ -28,12 +28,13 @@ function show(i, play = true) {
   $("case-moves").textContent = `${c.moves} moves`;
   $("case-group").textContent = c.group;
   $("case-hint").textContent = tab === "pll" ? `What to look for: ${c.hint}.` : `Shape on top: ${c.group}. ${c.edges} of 4 edges already white on top.`;
+  player.experimentalSetupAnchor = "start";
   player.experimentalSetupAlg = c.setup;
   player.alg = c.alg;
   player.timestamp = 0;
   $("learned-box").checked = !!store[c.id];
   document.querySelectorAll(".row").forEach((r) => r.classList.toggle("active", r.dataset.i == current[tab]));
-  if (play) setTimeout(() => player.play(), 600);
+  if (play) setTimeout(() => player.play(), 1500);
 }
 
 const COLORS = { Y: "#ffffff", G: "#009b48", O: "#ff5800", B: "#0046ad", R: "#c41e3a" };
