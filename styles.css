@@ -696,3 +696,12 @@ dialog::backdrop { background: rgba(20, 14, 8, .35); backdrop-filter: blur(3px);
   .confetti { display: none; }
 }
 .auf-note:not([hidden]) + .alg-note { display: none; }
+
+/* 3D view reset: shows only after the cube has been dragged */
+.view-reset { position: absolute; z-index: 5; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px 0 9px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); color: var(--ink-2); font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1; box-shadow: var(--shadow-sm); opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity .18s, transform .18s, color .15s; }
+.view-reset.on { opacity: 1; transform: none; pointer-events: auto; }
+.view-reset:hover { color: var(--ink); }
+.view-reset svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.view-reset.tr { top: 12px; right: 12px; }
+.view-reset.br { bottom: 12px; right: 12px; }
+@media (prefers-reduced-motion: reduce) { .view-reset { transition: none; } }

@@ -1,5 +1,5 @@
 import { Alg } from "./entry.js";
-import { DATA } from "./data.js?v=13";
+import { DATA } from "./data.js?v=14";
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -1020,7 +1020,7 @@ document.addEventListener("keydown", (e) => {
       r: restart, Home: restart, l: () => setLearned(curCase(), !store[curCase().id], $("learn-toggle")),
       o: () => setLoop(!prefs.loop), f: () => setFocus(!prefs.focus), c: copyAlg, v: cycleView,
       "/": () => $("search").focus(),
-      "-": () => bumpSpeed(-1), "_": () => bumpSpeed(-1), "+": () => bumpSpeed(1), "=": () => bumpSpeed(1),
+      "-": () => bumpSpeed(-1), "_": () => bumpSpeed(-1), "+": () => bumpSpeed(1), "=": () => bumpSpeed(1), "0": () => resetView(player),
     };
     const fn = map[k.length === 1 ? k.toLowerCase() : k];
     if (fn) { e.preventDefault(); fn(); }
@@ -1031,10 +1031,50 @@ document.addEventListener("keydown", (e) => {
     else if (kk === "m" || k === "ArrowLeft") { e.preventDefault(); grade(false); }
     else if (kk === "n") { e.preventDefault(); nextPractice(); }
     else if (kk === "r" && pRevealed) { $("p-replay").click(); }
+    else if (k === "0") { e.preventDefault(); resetView(pPlayer); }
   } else if (tab === "notation") {
     if (k === " ") { e.preventDefault(); $("n-replay").click(); }
+    else if (k === "0") { e.preventDefault(); resetView(nPlayer); }
   }
 });
+/* ------------------------------------------------------------------ 3D view reset
+   Dragging a cube tilts the camera. A small "Reset view" button appears on that cube once it has
+   been moved; it (or the 0 key, or a double-click on the cube) puts the camera back to the start. */
+const VIEW_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/><path d="M12 9.5v5M9.5 12h5"/></svg>';
+const angleGap = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+const viewResets = new Map();
+function attachViewReset(p, host, corner) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = `view-reset ${corner}`;
+  btn.title = "Reset the cube's tilt (0, or double-click the cube)";
+  btn.setAttribute("aria-label", "Reset the cube's tilt");
+  btn.tabIndex = -1;
+  btn.innerHTML = `${VIEW_ICON}<span>Reset view</span>`;
+  host.append(btn);
+  const scene = p.experimentalModel.twistySceneModel;
+  let home = null;
+  const reset = () => { if (home) scene.orbitCoordinatesRequest.set({ latitude: home.latitude, longitude: home.longitude }); };
+  scene.orbitCoordinates.get().then((oc) => {
+    home = { latitude: oc.latitude, longitude: oc.longitude };
+    scene.orbitCoordinates.addFreshListener((now) => {
+      const moved = angleGap(now.latitude, home.latitude) > 0.5 || angleGap(now.longitude, home.longitude) > 0.5;
+      btn.classList.toggle("on", moved);
+      btn.tabIndex = moved ? 0 : -1;
+    });
+  }).catch(() => {});
+  btn.addEventListener("click", (e) => { e.stopPropagation(); reset(); });
+  p.addEventListener("dblclick", (e) => { e.preventDefault(); reset(); });
+  viewResets.set(p, reset);
+  return reset;
+}
+customElements.whenDefined("twisty-player").then(() => {
+  attachViewReset(player, $("cube-wrap"), "tr");
+  attachViewReset(pPlayer, document.querySelector(".p-cube"), "br");
+  attachViewReset(nPlayer, document.querySelector(".n-cube"), "tr");
+});
+const resetView = (p) => viewResets.get(p)?.();
+
 const SPEEDS = [0.5, 0.75, 1, 1.5, 2];
 function bumpSpeed(d) {
   const i = SPEEDS.indexOf(prefs.speed);
