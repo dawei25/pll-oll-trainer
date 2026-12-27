@@ -1,5 +1,6 @@
 import { Alg } from "./entry.js";
-import { DATA } from "./data.js?v=16";
+import { DATA } from "./data.js?v=17";
+import { SCRAMBLES } from "./scrambles.js?v=17";
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -10,8 +11,6 @@ const SEED = ["Aa", "Ab", "F", "Gd", "Ra", "Rb", "T", "H", "Ua", "Ub", "Z"];
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || "null") ?? d; } catch { return d; } };
 const store = load("ll-learned", null) || Object.fromEntries(SEED.map((id) => [id, true]));
 const save = () => localStorage.setItem("ll-learned", JSON.stringify(store));
-const pstore = load("ll-practice", {}); // { id: { g, m, t, c } }
-const savePractice = () => localStorage.setItem("ll-practice", JSON.stringify(pstore));
 /* Cases with alternative algorithms (e.g. Ja done as a left-hand Jb). The chosen version is copied onto
    the case, so everything else (player, thumbnails, practice, combos) just reads c.alg, c.setup, ... */
 const altPref = load("ll-alts", {});
@@ -23,7 +22,8 @@ function applyVariant(c) {
   c.altIdx = i;
 }
 [...DATA.pll, ...DATA.oll].forEach(applyVariant);
-const prefs = Object.assign({ speed: 1, loop: false, focus: false, tab: "pll", learnTab: "pll", view: "compact", cur: { pll: 0, oll: 0 }, pset: "pll", plearned: true, pweak: false }, load("ll-prefs", {}));
+const prefs = Object.assign({ speed: 1, loop: false, focus: false, tab: "pll", learnTab: "pll", view: "compact", cur: { pll: 0, oll: 0 }, pset: "pll" }, load("ll-prefs", {}));
+if (!["pll", "oll"].includes(prefs.pset)) prefs.pset = "pll";
 if (!["compact", "cards", "list"].includes(prefs.view)) prefs.view = "compact";
 prefs.cur = Object.assign({ pll: 0, oll: 0 }, prefs.cur);
 const savePrefs = () => localStorage.setItem("ll-prefs", JSON.stringify(prefs));
@@ -608,14 +608,11 @@ function move(delta) {
 }
 
 function updatePracticeFact(c) {
-  const r = pstore[c.id];
-  const el = $("fact-practice");
-  el.classList.remove("good", "bad");
-  if (!r || !(r.g + r.m)) { $("case-practice").textContent = "–"; $("case-practice-sub").textContent = "not drilled yet"; return; }
-  const acc = r.g / (r.g + r.m);
-  $("case-practice").textContent = `${r.g}/${r.g + r.m}`;
-  $("case-practice-sub").textContent = r.c ? `avg ${(r.t / r.c / 1000).toFixed(1)}s to spot` : `${Math.round(acc * 100)}% right`;
-  el.classList.add(acc >= 0.8 ? "good" : acc < 0.5 ? "bad" : "x");
+  const mine = times.filter((r) => r.id === c.id);
+  if (!mine.length) { $("case-practice").textContent = "–"; $("case-practice-sub").textContent = "not timed yet"; return; }
+  const avg = mine.reduce((a, r) => a + r.t, 0) / mine.length / 1000;
+  $("case-practice").textContent = `avg ${avg.toFixed(1)} s`;
+  $("case-practice-sub").textContent = `${mine.length} solve${mine.length === 1 ? "" : "s"}`;
 }
 function updateLearnToggle(c) {
   const on = !!store[c.id];
@@ -753,6 +750,8 @@ function setTab(t, { initial = false } = {}) {
   $("practice").hidden = t !== "practice";
   $("notation").hidden = t !== "notation";
   $("keys-foot").hidden = !(t === "pll" || t === "oll");
+  $("keys-foot-practice").hidden = t !== "practice";
+  if (t !== "practice") { if (tState === "run") cancelRun(); cancelArm(); }
   if (t === "pll" || t === "oll") {
     $("search").value = filters[learnTab].q;
     $$("#status-filter button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.status === filters[learnTab].status)));
@@ -763,7 +762,7 @@ function setTab(t, { initial = false } = {}) {
     updateProgress();
     history.replaceState(null, "", `#${t}`);
   }
-  if (t === "practice") { updatePracticeStats(); if (!practiceCase) nextPractice(); }
+  if (t === "practice") enterPractice();
   if (t === "notation" && !nPicked) pickMove(...MOVES[0][1][0], false);
   if (!initial) window.scrollTo({ top: 0 });
 }
@@ -826,130 +825,322 @@ async function copyText(text, btn) {
 }
 $("copy-setup").onclick = (e) => copyText(setupMoves(curCase()), e.currentTarget);
 
-/* ------------------------------------------------------------------ practice */
+/* ------------------------------------------------------------------ practice: scramble-and-time drill */
+/* A random scramble sets up one case from the pool; the owner does it on his cube, then times the solve
+   with a standard cube timer (hold Space or the timer, release to start, any key or a tap stops). */
 const pPlayer = $("p-player");
-let practiceCase = null, pAuf = "", pStart = 0, pTimerRaf = 0, pRevealed = false, pElapsed = 0;
-const session = { n: 0, g: 0, streak: 0, tsum: 0, tn: 0 };
-function pool() {
-  const which = prefs.pset;
-  let p = which === "both" ? [...DATA.pll, ...DATA.oll] : DATA[which];
-  let note = "";
-  if (prefs.plearned) {
-    const mine = p.filter((c) => store[c.id]);
-    if (mine.length) p = mine;
-    else note = "No cases ticked as learned in this set yet, so drawing from all of them.";
-  }
-  return { p, note };
+const SETS = ["pll", "oll"];
+const caseById = new Map([...DATA.pll, ...DATA.oll].map((c) => [c.id, c]));
+const setOf = (id) => (DATA.pll.some((c) => c.id === id) ? "pll" : "oll");
+const chipLabel = (c) => (c.num ? String(c.num) : c.id);
+const poolOrder = (set) => [...DATA[set]].sort((a, b) => (a.num && b.num ? a.num - b.num : a.id.localeCompare(b.id)));
+
+const poolStore = load("ll-pool", {});
+function poolIds(set) {
+  const valid = new Set(DATA[set].map((c) => c.id));
+  if (Array.isArray(poolStore[set])) return poolStore[set].filter((id) => valid.has(id) && SCRAMBLES[id]?.length);
+  const learned = DATA[set].filter((c) => store[c.id]).map((c) => c.id); // default: learned, or all if none
+  return (learned.length ? learned : DATA[set].map((c) => c.id)).filter((id) => SCRAMBLES[id]?.length);
 }
-function nextPractice() {
-  const { p, note } = pool();
-  const w = (c) => {
-    let x = c.n / c.den;
-    if (prefs.pweak) { const r = pstore[c.id] || { g: 0, m: 0 }; x *= (1 + 3 * r.m) / (1 + r.g); }
-    if (practiceCase && c.id === practiceCase.id && p.length > 1) x *= 0.15; // avoid instant repeats
-    return x;
-  };
-  const total = p.reduce((s, c) => s + w(c), 0);
-  let r = Math.random() * total;
-  practiceCase = p.find((c) => (r -= w(c)) < 0) || p[p.length - 1];
-  pAuf = ["", "U", "U2", "U'"][Math.floor(Math.random() * 4)];
-  pPlayer.pause();
-  pPlayer.experimentalSetupAnchor = "start";
-  pPlayer.experimentalSetupAlg = `${practiceCase.setup} ${pAuf}`.trim();
-  pPlayer.alg = "";
-  pPlayer.timestamp = 0;
-  pPlayer.tempoScale = prefs.speed;
-  pRevealed = false;
-  $("p-note").textContent = note;
-  $("p-prompt").hidden = false;
-  $("p-answer").hidden = true;
-  $("p-auf").hidden = true;
-  startTimer();
+function setPool(set, ids) {
+  poolStore[set] = ids;
+  localStorage.setItem("ll-pool", JSON.stringify(poolStore));
 }
-function startTimer() {
-  cancelAnimationFrame(pTimerRaf);
-  pStart = performance.now();
-  const el = $("p-timer");
-  el.classList.remove("stopped");
-  const tick = () => {
-    if (tab !== "practice") { pStart = performance.now() - pElapsed; }
-    pElapsed = performance.now() - pStart;
-    el.innerHTML = `${(pElapsed / 1000).toFixed(1)}<small>s</small>`;
-    pTimerRaf = requestAnimationFrame(tick);
-  };
+
+let times = load("ll-times", []);
+if (!Array.isArray(times)) times = [];
+const saveTimes = () => localStorage.setItem("ll-times", JSON.stringify(times));
+const fmt = (ms) => {
+  const s = ms / 1000;
+  return s < 60 ? s.toFixed(2) : `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, "0")}`;
+};
+
+/* ---- scramble ---- */
+let cur = null; // { id, s }
+let last = null; // the last recorded solve
+function newScramble() {
+  const ids = poolIds(prefs.pset);
+  if (!ids.length) { cur = null; renderScramble(); return; }
+  const choices = ids.length > 1 && cur ? ids.filter((id) => id !== cur.id) : ids;
+  const id = choices[Math.floor(Math.random() * choices.length)];
+  const list = SCRAMBLES[id];
+  cur = { id, s: list[Math.floor(Math.random() * list.length)] };
+  renderScramble();
+  if (cubeMode !== "watch") setCubeMode($("d-showcube").checked ? "scramble" : "hidden");
+}
+function renderScramble() {
+  const n = poolIds(prefs.pset).length;
+  $("d-meta").textContent = `${prefs.pset.toUpperCase()} · ${n} case${n === 1 ? "" : "s"} in the pool`;
+  $("d-scramble").textContent = cur ? pretty(cur.s) : "Pick at least one case to get a scramble.";
+  $("d-scramble").classList.toggle("empty", !cur);
+  $("d-copy").disabled = !cur;
+  $("d-timer").classList.toggle("disabled", !cur);
+}
+
+/* ---- timer ---- */
+let tState = "idle"; // idle | hold | ready | run
+let holdTimer = 0, t0 = 0, raf = 0, swallowKey = null, ignoreUp = false, swallowClick = false;
+const timeEl = $("d-time"), timerEl = $("d-timer");
+function setTimerState(s) {
+  tState = s;
+  timerEl.dataset.state = s;
+}
+function armStart() {
+  if (tState !== "idle" || !cur) return;
+  setTimerState("hold");
+  holdTimer = setTimeout(() => {
+    if (tState !== "hold") return;
+    setTimerState("ready");
+    timeEl.textContent = fmt(0);
+  }, 300);
+}
+function cancelArm() {
+  clearTimeout(holdTimer);
+  if (tState === "hold" || tState === "ready") setTimerState("idle");
+}
+function armRelease() {
+  if (tState === "ready") startRun();
+  else if (tState === "hold") cancelArm();
+}
+function startRun() {
+  setTimerState("run");
+  t0 = performance.now();
+  if (cubeMode === "watch") setCubeMode($("d-showcube").checked ? "scramble" : "hidden");
+  const tick = () => { timeEl.textContent = fmt(performance.now() - t0); raf = requestAnimationFrame(tick); };
   tick();
 }
-function reveal() {
-  if (pRevealed || !practiceCase) return;
-  pRevealed = true;
-  cancelAnimationFrame(pTimerRaf);
-  $("p-timer").classList.add("stopped");
-  const c = practiceCase;
-  const undo = pAuf === "U2" ? "U2" : pAuf ? new Alg(pAuf).invert().toString() : ""; // a half turn needs no prime
-  $("p-name").textContent = c.name;
-  $("p-answer-label").textContent = `${c.group} · 1 in ${oneIn(c)} solves`;
-  $("p-auf-note").innerHTML = (undo ? `Turn the top first: <code>${pretty(undo)}</code>, then the algorithm.` : "Already lined up, no top turn needed before the algorithm.") + (c.auf ? ` Finish with <code>${pretty(c.auf)}</code> to line up the top.` : "") + (REGRIP[c.id] ? ` The last <code>${pretty(REGRIP[c.id])}</code> just turns the cube back to yellow on top.` : "");
-  $("p-auf").textContent = undo ? `AUF ${pretty(undo)}` : "No AUF";
-  $("p-auf").hidden = false;
-  $("p-prompt").hidden = true;
-  $("p-answer").hidden = false;
-  pPlayer.alg = (undo ? `${undo} ` : "") + playAlg(c);
-  setTail($("p-alg-viewer"), c);
-  setViewerCombos($("p-alg-viewer"), c);
-  pPlayer.timestamp = 0;
-  pPlayer.jumpToStart();
-  // A short beat on the starting position before the solve plays.
-  setTimeout(() => { if (pRevealed && practiceCase === c) pPlayer.play(); }, 600);
-  $("p-got").focus({ preventScroll: true });
+function stopRun() {
+  const t = Math.round(performance.now() - t0);
+  cancelAnimationFrame(raf);
+  setTimerState("idle");
+  timeEl.textContent = fmt(t);
+  last = { id: cur.id, t, s: cur.s, at: Date.now() };
+  times.push(last);
+  if (times.length > 2000) times.splice(0, times.length - 2000);
+  saveTimes();
+  showResult(last);
+  newScramble();
+  renderStats();
 }
-function grade(ok) {
-  if (!pRevealed) return;
-  const c = practiceCase;
-  const r = (pstore[c.id] ||= { g: 0, m: 0, t: 0, c: 0 });
-  ok ? r.g++ : r.m++;
-  if (pElapsed < 60000) { r.t += pElapsed; r.c++; session.tsum += pElapsed; session.tn++; }
-  savePractice();
-  session.n++; if (ok) { session.g++; session.streak++; } else session.streak = 0;
-  if (ok && session.streak > 0 && session.streak % 10 === 0) { confetti($("p-got"), 40); toast(`${session.streak} in a row!`); }
-  updatePracticeStats();
-  nextPractice();
+function cancelRun() {
+  cancelAnimationFrame(raf);
+  setTimerState("idle");
+  timeEl.textContent = fmt(0);
+  toast("Solve cancelled, not recorded");
 }
-function updatePracticeStats() {
-  $("ps-count").textContent = session.n;
-  $("ps-acc").textContent = session.n ? `${Math.round((100 * session.g) / session.n)}%` : "–";
-  $("ps-streak").textContent = `streak ${session.streak}`;
-  $("ps-time").textContent = session.tn ? `${(session.tsum / session.tn / 1000).toFixed(1)}s` : "–";
-  const all = [...DATA.pll, ...DATA.oll];
-  const weak = all.filter((c) => pstore[c.id]?.m).sort((a, b) => (pstore[b.id].m - pstore[b.id].g / 2) - (pstore[a.id].m - pstore[a.id].g / 2)).slice(0, 4);
-  $("p-reset").hidden = !Object.keys(pstore).length;
-  const box = $("p-weak-list");
-  box.innerHTML = weak.length ? `<span class="label" style="width:100%">Most missed · tap to study</span>` : "";
-  weak.forEach((c) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "chip";
-    b.innerHTML = `<i style="--chip:var(--c-red)"></i>${esc(c.name)} <span style="font-family:var(--mono);font-size:11px;opacity:.7">${pstore[c.id].g}/${pstore[c.id].g + pstore[c.id].m}</span>`;
-    b.onclick = () => { const t = DATA.pll.includes(c) ? "pll" : "oll"; prefs.cur[t] = DATA[t].indexOf(c); Object.assign(filters[t], { status: "all", group: "", q: "" }); setTab(t); };
-    box.append(b);
+timerEl.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || tState === "run") return; // a running timer is stopped by the document listener
+  e.preventDefault();
+  try { timerEl.setPointerCapture(e.pointerId); } catch {} // keep the release even if the finger drifts
+  armStart();
+});
+timerEl.addEventListener("pointerup", () => { if (ignoreUp) { ignoreUp = false; return; } armRelease(); });
+timerEl.addEventListener("pointercancel", () => { ignoreUp = false; cancelArm(); });
+timerEl.addEventListener("contextmenu", (e) => e.preventDefault());
+// While running, a tap anywhere stops the clock (and that tap does nothing else).
+document.addEventListener("pointerdown", (e) => {
+  if (tab !== "practice" || tState !== "run") return;
+  e.preventDefault();
+  e.stopPropagation(); // the stopping tap must not also arm the timer again
+  stopRun();
+  ignoreUp = true; swallowClick = true;
+}, true);
+document.addEventListener("click", (e) => { if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); } }, true);
+document.addEventListener("keyup", (e) => {
+  if (tab !== "practice") return;
+  if (swallowKey !== null && (e.code || e.key) === swallowKey) { swallowKey = null; e.preventDefault(); return; } // the stopping press
+  if (e.key === " ") { e.preventDefault(); armRelease(); }
+});
+addEventListener("blur", () => { cancelArm(); swallowKey = null; });
+
+/* ---- result + watch ---- */
+let solveCtx = null;
+async function solveCtxReady() {
+  if (!solveCtx) {
+    const kp = await pPlayer.experimentalModel.kpuzzle.get();
+    const rots = [];
+    for (const a of ["", "x", "x2", "x'", "z", "z'"]) for (const b of ["", "y", "y2", "y'"]) rots.push(`${a} ${b}`.trim());
+    solveCtx = { kp, solved: kp.defaultPattern(), rots };
+  }
+  return solveCtx;
+}
+const AUFS = ["", "U", "U2", "U'"];
+const algBody = (c) => upM2(segment(c).filter((ch) => !ch.tail).map((ch) => (ch.wrap ? `(${ch.moves})` : ch.moves)).join(" "));
+const joinAlg = (...parts) => parts.filter(Boolean).join(" ");
+/* AUFs around the case's algorithm for this scramble. PLL: pre + alg + auf + r + post must solve the cube;
+   OLL: after pre + alg the F2L is intact and the whole top layer is oriented (no post). */
+async function solveFor(rec) {
+  const c = caseById.get(rec.id);
+  const { solved, rots } = await solveCtxReady();
+  const start = solved.applyAlg(rec.s);
+  const body = algBody(c);
+  if (setOf(c.id) === "pll") {
+    const rs = [...new Set([REGRIP[c.id] || "", ...rots])];
+    for (const r of rs) for (const pre of AUFS) for (const post of AUFS) {
+      if (start.applyAlg(joinAlg(pre, body, c.auf, r, post)).isIdentical(solved)) return { c, pre, post, alg: joinAlg(pre, body, c.auf, r, post) };
+    }
+  } else {
+    const E0 = solved.patternData.EDGES, C0 = solved.patternData.CORNERS, X0 = solved.patternData.CENTERS;
+    for (const pre of AUFS) {
+      const alg = joinAlg(pre, body, c.auf, REGRIP[c.id] || "");
+      const { EDGES: E, CORNERS: C, CENTERS: X } = start.applyAlg(alg).patternData;
+      const f2l = [4, 5, 6, 7, 8, 9, 10, 11].every((i) => E.pieces[i] === E0.pieces[i] && E.orientation[i] === E0.orientation[i])
+        && [4, 5, 6, 7].every((i) => C.pieces[i] === C0.pieces[i] && C.orientation[i] === C0.orientation[i])
+        && X.pieces.every((p, i) => p === X0.pieces[i]);
+      if (f2l && [0, 1, 2, 3].every((i) => E.orientation[i] === 0 && C.orientation[i] === 0)) return { c, pre, post: "", alg };
+    }
+  }
+  return null;
+}
+function showResult(rec) {
+  const c = caseById.get(rec.id);
+  $("d-result").hidden = false;
+  $("d-case").textContent = c.name;
+  $("d-last").textContent = `${fmt(rec.t)} s`;
+  $("d-aufs").textContent = "";
+  solveFor(rec).then((r) => {
+    if (rec !== last || !r) return;
+    const bits = [r.pre && `pre-AUF ${pretty(r.pre)}`, r.post && `post-AUF ${pretty(r.post)}`].filter(Boolean);
+    $("d-aufs").textContent = bits.length ? bits.join(" · ") : "no AUF needed";
   });
 }
-$("p-reveal").onclick = reveal;
-$("p-skip").onclick = () => nextPractice();
-$("p-reset").onclick = () => {
-  if (!confirm("Clear all practice history (got it / missed counts and times)?")) return;
-  for (const k of Object.keys(pstore)) delete pstore[k];
-  savePractice(); updatePracticeStats(); toast("Practice history cleared");
-};
-$("p-got").onclick = () => grade(true);
-$("p-miss").onclick = () => grade(false);
-$("p-replay").onclick = () => { pPlayer.jumpToStart(); setTimeout(() => pPlayer.play(), 450); };
-$$("#p-set button").forEach((b) => {
-  b.setAttribute("aria-checked", String(b.dataset.set === prefs.pset));
-  b.onclick = () => { prefs.pset = b.dataset.set; savePrefs(); $$("#p-set button").forEach((x) => x.setAttribute("aria-checked", String(x === b))); nextPractice(); };
+let cubeMode = "hidden"; // hidden | scramble | watch
+function setCubeMode(mode) {
+  cubeMode = mode;
+  $("d-cube").hidden = mode === "hidden";
+  $("d-solution").hidden = mode !== "watch";
+  clearTimeout(watchTimer);
+  pPlayer.pause();
+  if (mode === "scramble" && cur) {
+    pPlayer.experimentalSetupAnchor = "start";
+    pPlayer.experimentalSetupAlg = `z2 ${cur.s}`;
+    pPlayer.alg = "";
+    $("d-cube-label").textContent = "Your scramble, before you solve it";
+  } else if (mode === "hidden") {
+    $("d-cube-label").textContent = "";
+  }
+}
+let watchTimer = 0;
+async function watchLast() {
+  if (!last || tState !== "idle") return;
+  const rec = last;
+  const r = await solveFor(rec);
+  if (!r || rec !== last) return;
+  setCubeMode("watch");
+  pPlayer.experimentalSetupAnchor = "start";
+  pPlayer.experimentalSetupAlg = `z2 ${rec.s}`;
+  pPlayer.alg = r.alg;
+  pPlayer.tempoScale = prefs.speed;
+  pPlayer.timestamp = 0;
+  pPlayer.jumpToStart();
+  setViewerCombos($("p-alg-viewer"), r.c);
+  const bits = [r.pre && `pre-AUF ${pretty(r.pre)}`, r.post && `post-AUF ${pretty(r.post)}`].filter(Boolean);
+  $("d-cube-label").textContent = `${r.c.name}${bits.length ? ` · ${bits.join(" · ")}` : ""}`;
+  $("d-cube").scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+  watchTimer = setTimeout(() => pPlayer.play(), 700); // a beat on the scrambled state first
+}
+
+/* ---- pool ---- */
+function renderPool() {
+  const set = prefs.pset;
+  $$("#d-set button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.set === set)));
+  const ids = new Set(poolIds(set));
+  $("d-chips").classList.toggle("oll", set === "oll");
+  $("d-chips").innerHTML = poolOrder(set).map((c) => `<button type="button" class="pchip" data-id="${esc(c.id)}" aria-pressed="${ids.has(c.id)}" title="${esc(c.name)}">${esc(chipLabel(c))}</button>`).join("");
+  $("d-pool-count").textContent = `${ids.size} of ${DATA[set].length}`;
+}
+$("d-chips").addEventListener("click", (e) => {
+  const b = e.target.closest(".pchip");
+  if (!b) return;
+  const set = prefs.pset, ids = new Set(poolIds(set));
+  ids.has(b.dataset.id) ? ids.delete(b.dataset.id) : ids.add(b.dataset.id);
+  setPool(set, [...ids]);
+  poolChanged();
 });
-$("p-learned").checked = prefs.plearned;
-$("p-weak").checked = prefs.pweak;
-$("p-learned").onchange = (e) => { prefs.plearned = e.target.checked; savePrefs(); nextPractice(); };
-$("p-weak").onchange = (e) => { prefs.pweak = e.target.checked; savePrefs(); nextPractice(); };
+$$(".d-pool-actions [data-pick]").forEach((b) => (b.onclick = () => {
+  const set = prefs.pset;
+  const pick = b.dataset.pick;
+  setPool(set, pick === "all" ? DATA[set].map((c) => c.id) : pick === "none" ? [] : DATA[set].filter((c) => store[c.id]).map((c) => c.id));
+  poolChanged();
+}));
+$$("#d-set button").forEach((b) => (b.onclick = () => {
+  if (prefs.pset === b.dataset.set) return;
+  prefs.pset = b.dataset.set; savePrefs();
+  cur = null;
+  poolChanged();
+}));
+function poolChanged() {
+  renderPool();
+  if (!cur || !poolIds(prefs.pset).includes(cur.id)) newScramble();
+  else renderScramble();
+  renderStats();
+}
+
+/* ---- stats ---- */
+function avgOf(list, n) {
+  if (list.length < n) return null;
+  const xs = list.slice(-n).map((r) => r.t).sort((a, b) => a - b).slice(1, -1); // drop best and worst
+  return xs.reduce((a, b) => a + b, 0) / xs.length;
+}
+function renderStats() {
+  const set = prefs.pset;
+  const mine = times.filter((r) => caseById.has(r.id) && setOf(r.id) === set);
+  const n = mine.length;
+  const best = n ? Math.min(...mine.map((r) => r.t)) : null;
+  const mean = n ? mine.reduce((a, r) => a + r.t, 0) / n : null;
+  const show = (v) => (v === null ? "–" : fmt(v));
+  $("st-n").textContent = n;
+  $("st-best").textContent = show(best);
+  $("st-mean").textContent = show(mean);
+  $("st-ao5").textContent = show(avgOf(mine, 5));
+  $("st-ao12").textContent = show(avgOf(mine, 12));
+  // times, newest first
+  $("d-empty").hidden = n > 0;
+  $("d-dellast").disabled = $("d-clear").disabled = !n;
+  $("d-times").innerHTML = mine.slice(-100).reverse().map((r, k) => {
+    const c = caseById.get(r.id);
+    return `<li${r.t === best ? ' class="pb"' : ""}><span class="tn">${n - k}</span><span class="tc" title="${esc(pretty(r.s))}">${esc(c.name)}</span><span class="tt">${fmt(r.t)}</span><button type="button" class="tx" data-at="${r.at}" aria-label="Delete ${fmt(r.t)} (${esc(c.name)})" title="Delete">×</button></li>`;
+  }).join("");
+  // slowest cases by average time
+  const per = new Map();
+  for (const r of mine) { const p = per.get(r.id) || { sum: 0, n: 0 }; p.sum += r.t; p.n++; per.set(r.id, p); }
+  const slow = [...per].map(([id, p]) => ({ c: caseById.get(id), avg: p.sum / p.n, n: p.n })).sort((a, b) => b.avg - a.avg).slice(0, 4);
+  $("d-slow").hidden = per.size < 2;
+  $("d-slow").innerHTML = `<span class="label">Slowest cases · tap to study</span>${slow.map((x) => `<button type="button" class="chip mini" data-id="${esc(x.c.id)}" title="${x.n} solve${x.n === 1 ? "" : "s"}">${esc(x.c.name)} <b>${fmt(x.avg)}</b></button>`).join("")}`;
+}
+$("d-times").addEventListener("click", (e) => {
+  const b = e.target.closest(".tx");
+  if (!b) return;
+  const i = times.findIndex((r) => String(r.at) === b.dataset.at);
+  if (i >= 0) { times.splice(i, 1); saveTimes(); renderStats(); }
+});
+$("d-dellast").onclick = () => {
+  for (let i = times.length - 1; i >= 0; i--) if (caseById.has(times[i].id) && setOf(times[i].id) === prefs.pset) { times.splice(i, 1); break; }
+  saveTimes(); renderStats();
+};
+$("d-clear").onclick = () => {
+  const set = prefs.pset;
+  const n = times.filter((r) => caseById.has(r.id) && setOf(r.id) === set).length;
+  if (!n || !confirm(`Delete all ${n} ${set.toUpperCase()} times? This can't be undone.`)) return;
+  times = times.filter((r) => !(caseById.has(r.id) && setOf(r.id) === set));
+  saveTimes(); renderStats();
+};
+$("d-slow").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-id]");
+  if (!b) return;
+  const t = setOf(b.dataset.id);
+  openCase(t, DATA[t].findIndex((c) => c.id === b.dataset.id));
+});
+$("d-new").onclick = () => { if (tState === "idle") newScramble(); };
+$("d-copy").onclick = (e) => cur && copyText(cur.s, e.currentTarget);
+$("d-watch").onclick = watchLast;
+$("d-showcube").onchange = (e) => setCubeMode(e.target.checked ? "scramble" : "hidden");
+function enterPractice() {
+  renderPool();
+  if (!cur || !poolIds(prefs.pset).includes(cur.id)) newScramble();
+  else renderScramble();
+  renderStats();
+}
 
 /* ------------------------------------------------------------------ notation */
 const MOVES = [
@@ -1037,6 +1228,13 @@ $("help-close").onclick = () => help.close();
 help.addEventListener("click", (e) => { if (e.target === help) help.close(); });
 
 document.addEventListener("keydown", (e) => {
+  if (tab === "practice" && tState === "run") {
+    e.preventDefault();
+    swallowKey = e.code || e.key; // its keyup must not arm a new solve
+    e.key === "Escape" ? cancelRun() : stopRun();
+    return;
+  }
+  if (tab === "practice" && swallowKey !== null) { e.preventDefault(); return; } // the stopping key is still held
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const t = e.target;
   const typing = t instanceof HTMLInputElement && (t.type === "search" || t.type === "text") || t instanceof HTMLTextAreaElement;
@@ -1063,11 +1261,9 @@ document.addEventListener("keydown", (e) => {
     if (fn) { e.preventDefault(); fn(); }
   } else if (tab === "practice") {
     const kk = k.toLowerCase();
-    if (k === " " || k === "Enter") { e.preventDefault(); if (!pRevealed) reveal(); else if (k === "Enter") grade(true); else pPlayer.togglePlay(); }
-    else if (kk === "g" || k === "ArrowRight") { e.preventDefault(); grade(true); }
-    else if (kk === "m" || k === "ArrowLeft") { e.preventDefault(); grade(false); }
-    else if (kk === "n") { e.preventDefault(); nextPractice(); }
-    else if (kk === "r" && pRevealed) { $("p-replay").click(); }
+    if (k === " ") { e.preventDefault(); if (!e.repeat) armStart(); }
+    else if (kk === "n" && tState === "idle") { e.preventDefault(); newScramble(); }
+    else if (kk === "w") { e.preventDefault(); watchLast(); }
     else if (k === "0") { e.preventDefault(); resetView(pPlayer); }
   } else if (tab === "notation") {
     if (k === " ") { e.preventDefault(); $("n-replay").click(); }

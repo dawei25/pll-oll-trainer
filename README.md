@@ -12,7 +12,7 @@ Live: https://dawei25.github.io/pll-oll-trainer/
 - Recognition hints for every PLL, odds and move counts for every case
 - Compact grid, large cards, or a list with algorithms; search and filters by group or shape
 - Mark cases as learned and see how much of real solves your learned cases cover
-- Practice mode: random cases weighted by real-solve odds at a random angle, with a recognition timer and got it / missed tracking
+- Practice: a scramble-and-time drill. Pick the cases to drill, do the short scramble on your cube, then time the solve with a standard hold-to-start timer; see best, mean, ao5, ao12 and your slowest cases, and watch the solution on the 3D cube
 - Named move combos (sexy move, sledgehammer, sune, …) are shown as colored groups inside each algorithm, with the name on hover or tap and a small legend; add your own combos and they are colored everywhere they appear
 - Notation guide with animated moves and a library of move combos, each with the cases that use it
 - Light and dark themes, keyboard shortcuts (press ? to see them), and links to a single case such as `#pll/Jb`

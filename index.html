@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=16">
+<link rel="stylesheet" href="./styles.css?v=17">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -159,53 +159,79 @@
 
 <!-- ============ PRACTICE ============ -->
 <section id="practice" class="practice" aria-label="Practice" hidden>
-  <div class="p-stage">
-    <div class="p-cube">
-      <twisty-player id="p-player" puzzle="3x3x3" viewer-link="none" hint-facelets="floating" background="none" control-panel="none" camera-latitude="32" experimental-setup-anchor="start"></twisty-player>
-      <div class="p-timer" id="p-timer" aria-live="off">0.0<small>s</small></div>
-      <div class="p-auf" id="p-auf" hidden></div>
-    </div>
-    <div class="p-panel">
-      <div class="p-settings">
-        <div class="seg small" role="radiogroup" aria-label="Case set" id="p-set">
-          <button type="button" role="radio" data-set="pll" aria-checked="true">PLL</button>
-          <button type="button" role="radio" data-set="oll" aria-checked="false">OLL</button>
-          <button type="button" role="radio" data-set="both" aria-checked="false">Both</button>
+  <div class="d-stage">
+    <div class="d-main">
+      <div class="d-scramble">
+        <div class="d-row">
+          <span class="label">Scramble</span>
+          <span class="d-meta" id="d-meta"></span>
+          <span class="d-actions">
+            <button type="button" class="copy-btn" id="d-copy" title="Copy the scramble"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Copy</span></button>
+            <button type="button" class="btn ghost small" id="d-new" title="New scramble (N)">New scramble <kbd>N</kbd></button>
+          </span>
         </div>
-        <label class="switch"><input type="checkbox" id="p-learned" checked><span class="sw" aria-hidden="true"></span>Only learned</label>
-        <label class="switch"><input type="checkbox" id="p-weak"><span class="sw" aria-hidden="true"></span>Favor misses</label>
+        <p class="d-scramble-text" id="d-scramble" aria-live="polite"></p>
       </div>
 
-      <div class="p-card" id="p-card">
-        <div class="p-prompt" id="p-prompt">
-          <span class="label">Which case is this?</span>
-          <p class="p-big">Name it, then do it on your cube.</p>
-          <p class="p-note" id="p-note"></p>
-          <button type="button" class="btn primary wide" id="p-reveal">Reveal &amp; play <kbd>Space</kbd></button>
-          <button type="button" class="linkish center" id="p-skip">Skip this one <kbd>N</kbd></button>
-        </div>
-        <div class="p-answer" id="p-answer" hidden>
-          <span class="label" id="p-answer-label">Answer</span>
-          <p class="p-big" id="p-name"></p>
-          <p class="p-auf-note" id="p-auf-note"></p>
-          <div class="p-alg"><twisty-alg-viewer id="p-alg-viewer" for="p-player"></twisty-alg-viewer></div>
-          <div class="p-grade">
-            <button type="button" class="btn miss" id="p-miss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>Missed <kbd>M</kbd></button>
-            <button type="button" class="btn got" id="p-got"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Got it <kbd>G</kbd></button>
+      <div class="d-timer" id="d-timer" data-state="idle" role="timer" aria-label="Solve timer">
+        <div class="d-time" id="d-time">0.00</div>
+        <p class="d-hint" id="d-hint"><span class="on-keys">Hold <kbd>Space</kbd>, release to start · any key stops · <kbd>Esc</kbd> cancels</span><span class="on-touch">Hold to get ready, release to start, tap to stop</span></p>
+      </div>
+
+      <div class="d-result" id="d-result" hidden>
+        <p class="d-result-line"><strong id="d-case"></strong><span class="d-dot" aria-hidden="true">·</span><span id="d-last"></span></p>
+        <span class="d-aufs" id="d-aufs"></span>
+        <button type="button" class="btn ghost small" id="d-watch" title="Watch the solution (W)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>Watch <kbd>W</kbd></button>
+      </div>
+
+      <div class="d-cubebar">
+        <label class="switch"><input type="checkbox" id="d-showcube"><span class="sw" aria-hidden="true"></span>Show cube</label>
+        <span class="d-cube-label" id="d-cube-label"></span>
+      </div>
+      <div class="d-cube p-cube" id="d-cube" hidden>
+        <twisty-player id="p-player" puzzle="3x3x3" viewer-link="none" hint-facelets="floating" background="none" control-panel="none" camera-latitude="32" experimental-setup-anchor="start"></twisty-player>
+        <div class="d-solution" id="d-solution" hidden><twisty-alg-viewer id="p-alg-viewer" for="p-player"></twisty-alg-viewer></div>
+      </div>
+    </div>
+
+    <aside class="d-side" aria-label="Case pool and stats">
+      <div class="d-pool">
+        <div class="d-pool-head">
+          <span class="label">Cases to drill</span>
+          <div class="seg small" role="radiogroup" aria-label="Case set" id="d-set">
+            <button type="button" role="radio" data-set="pll" aria-checked="true">PLL</button>
+            <button type="button" role="radio" data-set="oll" aria-checked="false">OLL</button>
           </div>
-          <button type="button" class="linkish" id="p-replay">Replay solution <kbd>R</kbd></button>
         </div>
+        <div class="d-pool-actions">
+          <button type="button" class="chip mini" data-pick="all">All</button>
+          <button type="button" class="chip mini" data-pick="none">None</button>
+          <button type="button" class="chip mini" data-pick="learned">Learned</button>
+          <span class="d-pool-count" id="d-pool-count"></span>
+        </div>
+        <div class="d-chips" id="d-chips" role="group" aria-label="Cases in the pool"></div>
       </div>
 
-      <div class="p-stats">
-        <div><span class="label">This session</span><strong id="ps-count">0</strong><span class="sub">cases</span></div>
-        <div><span class="label">Accuracy</span><strong id="ps-acc">–</strong><span class="sub" id="ps-streak">streak 0</span></div>
-        <div><span class="label">Avg recognition</span><strong id="ps-time">–</strong><span class="sub">to reveal</span></div>
+      <div class="d-stats">
+        <div class="d-statgrid">
+          <div><span class="label">Solves</span><strong id="st-n">0</strong></div>
+          <div><span class="label">Best</span><strong id="st-best">–</strong></div>
+          <div><span class="label">Mean</span><strong id="st-mean">–</strong></div>
+          <div><span class="label">ao5</span><strong id="st-ao5">–</strong></div>
+          <div><span class="label">ao12</span><strong id="st-ao12">–</strong></div>
+        </div>
+        <div class="d-slow" id="d-slow" hidden></div>
+        <div class="d-times-head">
+          <span class="label">Times</span>
+          <span class="d-times-actions">
+            <button type="button" class="chip mini" id="d-dellast">Delete last</button>
+            <button type="button" class="chip mini" id="d-clear">Clear</button>
+          </span>
+        </div>
+        <ol class="d-times" id="d-times"></ol>
+        <p class="d-empty" id="d-empty">No solves yet. Hold <kbd>Space</kbd> or the timer to start.</p>
       </div>
-      <div class="p-weak" id="p-weak-list"></div>
-      <button type="button" class="linkish subtle" id="p-reset" hidden>Reset practice history</button>
-      <p class="p-keys"><kbd>Space</kbd> reveal · <kbd>G</kbd> got it · <kbd>M</kbd> missed · <kbd>N</kbd> skip</p>
-    </div>
+    </aside>
   </div>
 </section>
 
@@ -247,6 +273,9 @@
 <footer class="keys-foot" id="keys-foot">
   <span><kbd>Space</kbd> play</span><span><kbd>←</kbd><kbd>→</kbd> step</span><span><kbd>J</kbd><kbd>K</kbd> case</span><span><kbd>R</kbd> back to case</span><span><kbd>L</kbd> learned</span><span><kbd>F</kbd> focus</span><span><kbd>?</kbd> all</span>
 </footer>
+<footer class="keys-foot" id="keys-foot-practice" hidden>
+  <span><kbd>Space</kbd> hold, release to start</span><span>any key stops</span><span><kbd>Esc</kbd> cancel</span><span><kbd>N</kbd> new scramble</span><span><kbd>W</kbd> watch</span><span><kbd>?</kbd> all</span>
+</footer>
 </main>
 
 <dialog id="help" aria-labelledby="help-title">
@@ -271,13 +300,13 @@
       <dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Switch tab</dd>
     </dl>
   </div>
-  <p class="help-foot">Practice: <kbd>Space</kbd> reveal, <kbd>G</kbd> got it, <kbd>M</kbd> missed, <kbd>N</kbd> skip.</p>
+  <p class="help-foot">Practice: hold <kbd>Space</kbd> and release to start, any key stops, <kbd>Esc</kbd> cancels, <kbd>N</kbd> new scramble, <kbd>W</kbd> watch the solution.</p>
 </dialog>
 
 <div class="combo-tip" id="combo-tip" role="tooltip" aria-live="polite" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="confetti" id="confetti" aria-hidden="true"></div>
 
-<script type="module" src="./app.js?v=16"></script>
+<script type="module" src="./app.js?v=17"></script>
 </body>
 </html>
