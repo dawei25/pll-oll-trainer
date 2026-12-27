@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=12">
+<link rel="stylesheet" href="./styles.css?v=13">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -88,22 +88,11 @@
       <div class="info-col">
         <div class="alg-box">
           <div class="alg-top">
-            <span class="label sr-only">Algorithm</span>
-            <div class="seg tiny" role="radiogroup" aria-label="Show the algorithm as" id="alg-view">
-              <button type="button" role="radio" data-algview="moves" aria-checked="true" title="Show every move (M)">Moves</button>
-              <button type="button" role="radio" data-algview="combos" aria-checked="false" title="Show named move combos (M)">Combos</button>
-            </div>
-            <span class="alg-actions">
-            <button type="button" class="icon-btn small" id="speak-btn" aria-pressed="false" aria-label="Say each combo out loud" title="Say each combo out loud (S)"><svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
+            <span class="label">Algorithm</span>
             <button type="button" class="copy-btn" id="copy-btn" title="Copy algorithm (C)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Copy</span></button>
-            </span>
           </div>
-          <div class="alg-text" id="alg-text"><twisty-alg-viewer id="alg-viewer" for="player"></twisty-alg-viewer></div>
-          <div class="combo-view" id="combo-view" hidden>
-            <div class="combo-tiles" id="combo-tiles" role="list" aria-label="Algorithm as move combos"></div>
-            <p class="combo-recap" id="combo-recap"></p>
-            <div class="combo-status"><span id="combo-pos">Combo 1 of 1</span><span class="combo-hint" id="combo-hint"><kbd>Space</kbd> plays one combo · tap a combo to replay it</span></div>
-          </div>
+          <div class="alg-text"><twisty-alg-viewer id="alg-viewer" for="player"></twisty-alg-viewer></div>
+          <p class="combo-legend" id="combo-legend" hidden></p>
           <p class="auf-note" id="auf-note" hidden></p>
           <p class="alg-note">Tap any move to jump there. Brackets are finger-trick groups.</p>
         </div>
@@ -199,7 +188,6 @@
           <p class="p-big" id="p-name"></p>
           <p class="p-auf-note" id="p-auf-note"></p>
           <div class="p-alg"><twisty-alg-viewer id="p-alg-viewer" for="p-player"></twisty-alg-viewer></div>
-          <p class="combo-recap small" id="p-recap"></p>
           <div class="p-grade">
             <button type="button" class="btn miss" id="p-miss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>Missed <kbd>M</kbd></button>
             <button type="button" class="btn got" id="p-got"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Got it <kbd>G</kbd></button>
@@ -269,8 +257,6 @@
       <dt><kbd>R</kbd> <kbd>Home</kbd></dt><dd>Back to the case</dd>
       <dt><kbd>O</kbd></dt><dd>Loop on / off</dd>
       <dt><kbd>-</kbd> <kbd>+</kbd></dt><dd>Slower / faster</dd>
-      <dt><kbd>M</kbd></dt><dd>Moves / combos view</dd>
-      <dt><kbd>S</kbd></dt><dd>Say combos out loud</dd>
     </dl>
     <dl>
       <dt><kbd>J</kbd> <kbd>↓</kbd></dt><dd>Next case</dd>
@@ -286,9 +272,10 @@
   <p class="help-foot">Practice: <kbd>Space</kbd> reveal, <kbd>G</kbd> got it, <kbd>M</kbd> missed, <kbd>N</kbd> skip.</p>
 </dialog>
 
+<div class="combo-tip" id="combo-tip" role="tooltip" aria-live="polite" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="confetti" id="confetti" aria-hidden="true"></div>
 
-<script type="module" src="./app.js?v=12"></script>
+<script type="module" src="./app.js?v=13"></script>
 </body>
 </html>

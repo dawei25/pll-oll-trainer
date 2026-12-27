@@ -1,5 +1,5 @@
 import { Alg } from "./entry.js";
-import { DATA } from "./data.js?v=12";
+import { DATA } from "./data.js?v=13";
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -12,8 +12,7 @@ const store = load("ll-learned", null) || Object.fromEntries(SEED.map((id) => [i
 const save = () => localStorage.setItem("ll-learned", JSON.stringify(store));
 const pstore = load("ll-practice", {}); // { id: { g, m, t, c } }
 const savePractice = () => localStorage.setItem("ll-practice", JSON.stringify(pstore));
-const prefs = Object.assign({ speed: 1, loop: false, focus: false, tab: "pll", learnTab: "pll", view: "compact", algView: "moves", speak: false, cur: { pll: 0, oll: 0 }, pset: "pll", plearned: true, pweak: false }, load("ll-prefs", {}));
-if (!["moves", "combos"].includes(prefs.algView)) prefs.algView = "moves";
+const prefs = Object.assign({ speed: 1, loop: false, focus: false, tab: "pll", learnTab: "pll", view: "compact", cur: { pll: 0, oll: 0 }, pset: "pll", plearned: true, pweak: false }, load("ll-prefs", {}));
 if (!["compact", "cards", "list"].includes(prefs.view)) prefs.view = "compact";
 prefs.cur = Object.assign({ pll: 0, oll: 0 }, prefs.cur);
 const savePrefs = () => localStorage.setItem("ll-prefs", JSON.stringify(prefs));
@@ -28,7 +27,9 @@ const REGRIP = {};
 /* M2 is flicked upward (front of the middle slice goes up), so it is animated as M2'.
    A half turn ends in the same place either way; the alg viewers still show "M2". */
 const upM2 = (a) => a.replace(/(^|[\s(])M2(?=[\s)]|$)/g, "$1M2'");
-const playAlg = (c) => upM2(fullAlg(c)) + (REGRIP[c.id] ? " " + REGRIP[c.id] : "");
+/* The played (and displayed) string: same leaf moves as c.alg + tail, but grouped by the combo segmentation,
+   so each named combo is its own bracket group in the alg viewer. */
+const playAlg = (c) => upM2(groupedAlg(c));
 const tailCount = (c) => (c.auf ? 1 : 0) + (REGRIP[c.id] ? 1 : 0);
 const setupMoves = (c) => c.setup.replace(/^z2\s*/, ""); // shown for a cube already held yellow-up
 const oneIn = (c) => Math.round(c.den / c.n);
@@ -90,18 +91,16 @@ function visible() {
 const player = $("player");
 let info = { playing: false, atStart: true, atEnd: false };
 let range = { start: 0, end: 1 }, stamp = 0;
-let loopTimer = 0, playTimer = 0, comboTimer = 0;
-let stopAt = null; // timestamp where "one combo at a time" playback pauses
-const clearTimers = () => { clearTimeout(loopTimer); clearTimeout(playTimer); clearTimeout(comboTimer); stopAt = null; };
+let loopTimer = 0, playTimer = 0;
+const clearTimers = () => { clearTimeout(loopTimer); clearTimeout(playTimer); };
 
 function step(dir) {
-  clearTimers(); hush();
+  clearTimers();
   player.controller.animationController.play({ direction: dir, untilBoundary: "move", autoSkipToOtherEndIfStartingAtBoundary: false });
 }
 function togglePlay() {
   clearTimers();
-  if (info.playing) { player.pause(); hush(); return; }
-  if (prefs.algView === "combos") { playChunk(); return; }
+  if (info.playing) { player.pause(); return; }
   if (info.atEnd) {
     // Show the starting position for a beat instead of snapping straight into the solve.
     player.jumpToStart();
@@ -110,7 +109,7 @@ function togglePlay() {
   }
   player.play();
 }
-function restart() { clearTimers(); hush(); spokenChunk = -1; player.jumpToStart(); }
+function restart() { clearTimers(); player.jumpToStart(); }
 function setSpeed(s) {
   prefs.speed = s; savePrefs();
   player.tempoScale = s;
@@ -138,8 +137,8 @@ function onInfo(i) {
   $("cube-wrap").classList.toggle("at-rest", state === "start" && !loopTimer);
   if (prefs.loop && wasPlaying && !i.playing && i.atEnd) {
     loopTimer = setTimeout(() => {
-      player.jumpToStart(); spokenChunk = -1;
-      loopTimer = setTimeout(() => { loopTimer = 0; prefs.algView === "combos" ? playChunk() : player.play(); }, 1300);
+      player.jumpToStart();
+      loopTimer = setTimeout(() => { loopTimer = 0; player.play(); }, 1300);
     }, 800);
   }
   wasPlaying = i.playing;
@@ -148,14 +147,6 @@ function onDetail(d) {
   range = d.timeRange; stamp = d.timestamp;
   const f = range.end > range.start ? (stamp - range.start) / (range.end - range.start) : 0;
   $("scrub-fill").style.width = `${Math.max(0, Math.min(1, f)) * 100}%`;
-  // One-combo-at-a-time playback: stop exactly on the boundary at the end of the combo.
-  if (stopAt !== null && stamp >= stopAt) {
-    const t = stopAt;
-    stopAt = null;
-    player.pause();
-    player.timestamp = t;
-    if (prefs.loop) comboTimer = setTimeout(() => playChunk(), 900); // loop mode keeps going, pausing at each combo
-  }
 }
 
 customElements.whenDefined("twisty-player").then(() => {
@@ -187,14 +178,9 @@ function renderCount(done, inProgress) {
   const el = $("move-count");
   if (el.innerHTML !== html) el.innerHTML = html;
 }
-let lastDone = 0, lastInProgress = false;
 function onMove(m) {
   const done = (m.patternIndex ?? 0) + (m.movesFinishing?.length ?? 0) + (m.movesFinished?.length ?? 0);
-  const ip = (m.currentMoves?.length ?? 0) > 0;
-  lastDone = done; lastInProgress = ip;
-  renderCount(done, ip);
-  updateComboHighlight(done, ip);
-  maybeSpeak(done, ip);
+  renderCount(done, (m.currentMoves?.length ?? 0) > 0);
 }
 
 /* Nicer current-move highlight + visible finger-trick groups inside the alg viewers. */
@@ -212,6 +198,15 @@ algSheet.replaceSync(`
   :host(.tail-1) .wrapper > .twisty-alg-alg > twisty-alg-leaf-elem:last-child::before,
   :host(.tail-2) .wrapper > .twisty-alg-alg > twisty-alg-leaf-elem:nth-last-child(3)::before { content: "+"; margin-right: .15em; }
   .twisty-alg-grouping { white-space: nowrap; background: color-mix(in oklab, var(--ink) 6.5%, transparent); border-radius: .3em; padding: .02em .12em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  /* named combos: a light tint of the combo's hue plus a 2px underline */
+  .twisty-alg-grouping[data-hue] { background: color-mix(in oklab, var(--hue) 15%, transparent); box-shadow: inset 0 -2px 0 var(--hue); border-radius: .3em .3em .12em .12em; transition: background .15s; }
+  .twisty-alg-grouping[data-hue="sexy"] { --hue: var(--hue-sexy); }
+  .twisty-alg-grouping[data-hue="rsexy"] { --hue: var(--hue-rsexy); }
+  .twisty-alg-grouping[data-hue="sledge"] { --hue: var(--hue-sledge); }
+  .twisty-alg-grouping[data-hue="hedge"] { --hue: var(--hue-hedge); }
+  .twisty-alg-grouping[data-hue="sune"] { --hue: var(--hue-sune); }
+  .twisty-alg-grouping[data-hue="custom"] { --hue: var(--hue-custom); }
+  .twisty-alg-grouping[data-hue][data-hl] { background: color-mix(in oklab, var(--hue) 34%, transparent); }
 `);
 /* Show the upward-flicked M2' as plain "M2" in the viewers, as written on the owner's sheet. */
 function relabelM2(root) {
@@ -223,8 +218,10 @@ customElements.whenDefined("twisty-alg-viewer").then(() => {
     const root = v.shadowRoot;
     if (!root) continue;
     root.adoptedStyleSheets = [...root.adoptedStyleSheets, algSheet];
-    relabelM2(root);
-    new MutationObserver(() => relabelM2(root)).observe(root, { childList: true, subtree: true, characterData: true });
+    const refresh = () => { relabelM2(root); decorateGroups(v); };
+    refresh();
+    new MutationObserver(refresh).observe(root, { childList: true, subtree: true, characterData: true });
+    wireViewer(v);
   }
 });
 
@@ -257,21 +254,23 @@ customElements.whenDefined("twisty-player").then(async () => {
 }).catch(() => {});
 
 /* ------------------------------------------------------------------ combos */
-/* Algorithms read as a few named move combos (sexy move, sledgehammer, …). The owner can name his own. */
+/* Algorithms read as named move combos (sexy move, sledgehammer, …). Each named combo is shown as its own
+   colored bracket group in the algorithm; mirrors and wide versions share a hue. The owner can add his own. */
 const BUILTIN_COMBOS = [
-  ["Sexy move", "R U R' U'", "The most common trigger in cubing."],
-  ["Reverse sexy", "U R U' R'", "The sexy move backwards."],
-  ["Left sexy", "L' U' L U", "Mirror of the sexy move, with the left hand."],
-  ["Left reverse sexy", "U' L' U L", "Mirror of the reverse sexy move."],
-  ["Sledgehammer", "R' F R F'", "Often comes right after a sexy move."],
-  ["Hedgeslammer", "F R' F' R", "The sledgehammer backwards."],
-  ["Sune", "R U R' U R U2 R'", "A full OLL on its own (OLL 27)."],
-  ["Antisune", "R U2 R' U' R U' R'", "The sune backwards (OLL 26)."],
-  ["Fat sexy", "r U R' U'", "The sexy move with a wide r."],
-  ["Fat sledgehammer", "r' F R F'", "The sledgehammer with a wide r′."],
-  ["Fat sune", "r U R' U R U2 r'", "The sune with wide r turns (OLL 7)."],
-  ["Fat antisune", "r U2 R' U' R U' r'", "The antisune with wide r turns (OLL 6)."],
-].map(([name, moves, desc]) => ({ name, moves, desc, builtin: true }));
+  ["Sexy move", "R U R' U'", "The most common trigger in cubing.", "sexy"],
+  ["Reverse sexy", "U R U' R'", "The sexy move backwards.", "rsexy"],
+  ["Left sexy", "L' U' L U", "Mirror of the sexy move, with the left hand.", "sexy"],
+  ["Left reverse sexy", "U' L' U L", "Mirror of the reverse sexy move.", "rsexy"],
+  ["Sledgehammer", "R' F R F'", "Often comes right after a sexy move.", "sledge"],
+  ["Hedgeslammer", "F R' F' R", "The sledgehammer backwards.", "hedge"],
+  ["Sune", "R U R' U R U2 R'", "A full OLL on its own (OLL 27).", "sune"],
+  ["Antisune", "R U2 R' U' R U' R'", "The sune backwards (OLL 26).", "sune"],
+  ["Fat sexy", "r U R' U'", "The sexy move with a wide r.", "sexy"],
+  ["Fat sledgehammer", "r' F R F'", "The sledgehammer with a wide r′.", "sledge"],
+  ["Fat sune", "r U R' U R U2 r'", "The sune with wide r turns (OLL 7).", "sune"],
+  ["Fat antisune", "r U2 R' U' R U' r'", "The antisune with wide r turns (OLL 6).", "sune"],
+].map(([name, moves, desc, hue]) => ({ name, moves, desc, hue, builtin: true }));
+const hueOf = (combo) => combo.hue || "custom";
 
 const moveKey = (m) => m.replace(/2'$/, "2"); // a half turn is the same either way
 const normMoves = (str) => str.replace(/[′’‘`´]/g, "'").replace(/[(),]/g, " ").trim().split(/\s+/).filter(Boolean).join(" ");
@@ -299,22 +298,23 @@ function tokenize(alg) {
   }
   return toks;
 }
-/* Chunks: { name|null, moves, start, len } with start/len in leaf moves of the played alg (one token = one leaf).
-   Unnamed moves gather into chunks that close whenever the finger-trick group changes. The AUF / regrip tail is last. */
+/* Chunks: { name|null, moves, start, len, wrap } with start/len in leaf moves of the played alg (one token = one leaf).
+   Named combos win (longest first) and get their own group, even across his brackets. Leftover moves keep his
+   bracket groups (wrapped if 2+ moves); free moves stay free. The AUF / regrip tail is last, never wrapped. */
 function segment(c) {
   if (segCache.has(c.id)) return segCache.get(c.id);
   const toks = tokenize(c.alg), lib = comboLib(), out = [];
   let pend = [];
   const flush = () => {
     if (!pend.length) return;
-    out.push({ name: null, moves: pend.map((t) => t.m).join(" "), start: pend[0].i, len: pend.length });
+    out.push({ name: null, moves: pend.map((t) => t.m).join(" "), start: pend[0].i, len: pend.length, wrap: pend[0].grp !== "free" && pend.length > 1 });
     pend = [];
   };
   for (let i = 0; i < toks.length; ) {
     const hit = lib.find((x) => x.keys.every((k, j) => toks[i + j] && toks[i + j].k === k));
     if (hit) {
       flush();
-      out.push({ name: hit.src.name, moves: toks.slice(i, i + hit.keys.length).map((t) => t.m).join(" "), start: i, len: hit.keys.length, combo: hit.src });
+      out.push({ name: hit.src.name, moves: toks.slice(i, i + hit.keys.length).map((t) => t.m).join(" "), start: i, len: hit.keys.length, wrap: true, combo: hit.src });
       i += hit.keys.length;
       continue;
     }
@@ -324,145 +324,77 @@ function segment(c) {
   }
   flush();
   const tail = [c.auf, REGRIP[c.id]].filter(Boolean).join(" ");
-  if (tail) {
-    const name = c.auf && REGRIP[c.id] ? "AUF, turn back" : c.auf ? "AUF" : "Turn back";
-    out.push({ name, moves: tail, start: toks.length, len: tail.split(" ").length, tail: true });
-  }
+  if (tail) out.push({ name: null, moves: tail, start: toks.length, len: tail.split(" ").length, wrap: false, tail: true });
   segCache.set(c.id, out);
   return out;
 }
-const chunkLabel = (ch) => (ch.tail ? `${ch.name} ${pretty(ch.moves)}` : ch.name || pretty(ch.moves));
-function recapHTML(chunks) {
-  return chunks.map((ch) => ch.tail
-    ? `<span class="rc-tail">${esc(chunkLabel(ch))}</span>`
-    : ch.name ? `<b>${esc(ch.name)}</b>` : `<span class="rc-moves">${esc(pretty(ch.moves))}</span>`).join(`<span class="rc-sep"> → </span>`);
-}
+const groupedAlg = (c) => segment(c).map((ch) => (ch.wrap ? `(${ch.moves})` : ch.moves)).join(" ");
 
-/* Words for speech: "R prime, F", "U two", "wide r", "M", "x rotation". */
-function moveWord(m) {
-  const mm = m.match(/^([A-Za-z])(\d*)('?)$/);
-  if (!mm) return m;
-  const [, base, num, prime] = mm;
-  const rot = /^[xyz]$/.test(base);
-  let w = !rot && /^[a-z]$/.test(base) ? `wide ${base}` : base;
-  if (num === "2") w += " two"; else if (num) w += ` ${num}`;
-  if (prime && num !== "2") w += " prime";
-  if (rot) w += " rotation";
-  return w;
+/* ---- coloring the groups inside the alg viewers ---- */
+const viewerGroups = new Map(); // viewer element -> its wrapped chunks, in order
+function setViewerCombos(viewer, c) {
+  viewerGroups.set(viewer, segment(c).filter((ch) => ch.wrap));
+  if (viewer.shadowRoot) decorateGroups(viewer);
 }
-const movesInWords = (moves) => moves.split(" ").map(moveWord).join(", ");
-function chunkWords(ch) {
-  if (ch.tail) return `${movesInWords(ch.moves)}, ${ch.name === "AUF" ? "to line up the top" : "to finish"}`;
-  return ch.name || movesInWords(ch.moves);
-}
-const canSpeak = "speechSynthesis" in window && typeof SpeechSynthesisUtterance === "function";
-const hush = () => { if (canSpeak) speechSynthesis.cancel(); };
-function say(text) {
-  if (!canSpeak) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "en-US"; u.rate = 1.05;
-  speechSynthesis.speak(u);
-}
-let spokenChunk = -1;
-function maybeSpeak(done, inProgress) {
-  if (!prefs.speak || !inProgress || !info.playing) return;
-  const ci = chunkAt(done);
-  if (ci < 0 || ci === spokenChunk) return;
-  spokenChunk = ci;
-  say(chunkWords(stageChunks[ci]));
-}
-function setSpeak(on, quiet = false) {
-  prefs.speak = on; savePrefs();
-  $("speak-btn").setAttribute("aria-pressed", String(on));
-  if (!on) hush();
-  if (!quiet) toast(on ? "Each combo will be said out loud as it plays" : "Speech off");
-}
-
-/* ---- combos view on the algorithm card ---- */
-let stageChunks = [];
-let hl = { cur: -2, done: -2, ip: null };
-function chunkAt(k) {
-  return stageChunks.findIndex((ch) => k >= ch.start && k < ch.start + ch.len);
-}
-function renderComboTiles(c) {
-  stageChunks = segment(c);
-  const n = stageChunks.length;
-  $("combo-tiles").innerHTML = stageChunks.map((ch, i) => {
-    const kind = ch.tail ? "tail" : ch.name ? "named" : "plain";
-    const canName = kind === "plain" && ch.len >= 3; // two-move bits (R′ F) are too generic to name
-    return `<div class="ctile ${kind}" role="listitem" data-ci="${i}">
-      <button type="button" class="ct-main" data-ci="${i}" aria-label="Combo ${i + 1} of ${n}: ${esc(ch.name ? `${ch.name}, ` : "")}${esc(movesInWords(ch.moves))}. Plays only this combo.">
-        ${ch.name ? `<span class="ct-name">${esc(ch.name)}</span>` : ""}<span class="ct-moves">${esc(pretty(ch.moves))}</span>
-      </button>${canName ? `<button type="button" class="ct-nameit" data-ci="${i}" aria-label="Name this combo: ${esc(pretty(ch.moves))}" title="Name it"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>` : ""}
-    </div>`;
-  }).join("");
-  $("combo-recap").innerHTML = recapHTML(stageChunks);
-  hl = { cur: -2, done: -2, ip: null };
-  updateComboHighlight(lastDone, lastInProgress);
-}
-function updateComboHighlight(done, inProgress) {
-  const cur = chunkAt(done); // the combo playing, or the next one to play
-  const doneCount = stageChunks.filter((ch) => ch.start + ch.len <= done).length;
-  if (cur === hl.cur && doneCount === hl.done && inProgress === hl.ip) return;
-  hl = { cur, done: doneCount, ip: inProgress };
-  $$("#combo-tiles .ctile").forEach((el, i) => {
-    el.classList.toggle("current", i === cur);
-    el.classList.toggle("active", i === cur && inProgress);
-    el.classList.toggle("done", i < doneCount);
-    el.querySelector(".ct-main")?.setAttribute("aria-current", i === cur ? "step" : "false");
+const plainMoves = (str) => str.replace(/[()\s]/g, "").replace(/M2'/g, "M2");
+function decorateGroups(viewer) {
+  const root = viewer.shadowRoot, chunks = viewerGroups.get(viewer) || [];
+  const groups = [...root.querySelectorAll(".wrapper > .twisty-alg-alg > .twisty-alg-grouping")];
+  groups.forEach((g, i) => {
+    const ch = chunks[i];
+    const named = groups.length === chunks.length && ch?.combo && plainMoves(g.textContent) === plainMoves(ch.moves);
+    if (named) { g.dataset.hue = hueOf(ch.combo); g.dataset.combo = ch.name; }
+    else { delete g.dataset.hue; delete g.dataset.combo; }
   });
-  const n = stageChunks.length;
-  const ch = stageChunks[cur];
-  $("combo-pos").textContent = cur < 0 ? `All ${n} combos done` : !inProgress && done > 0 && ch && done === ch.start ? `Next: combo ${cur + 1} of ${n}` : `Combo ${cur + 1} of ${n}`;
 }
-/* Play one combo: the one under the playhead (ci = null) or a clicked one from its own start. Then pause. */
-async function playChunk(ci = null) {
-  clearTimers();
-  const c = curCase();
-  const ix = await player.experimentalModel.indexer.get();
-  if (c !== curCase() || !stageChunks.length) return;
-  const n = ix.numAnimatedLeaves();
-  const T = (i) => (i >= n ? ix.algDuration() : ix.indexToMoveStartTimestamp(i));
-  if (ci !== null) {
-    const ch = stageChunks[ci];
-    if (!ch) return;
-    player.pause(); hush(); spokenChunk = -1;
-    player.timestamp = T(ch.start); // the state at the start of this combo, shown for a beat
-    playTimer = setTimeout(() => { const end = ch.start + ch.len; stopAt = end >= n ? null : T(end); player.play(); }, 420);
-    return;
-  }
-  if (info.atEnd || lastDone >= n) { // finished: show the case again for a beat, then play the first combo
-    player.jumpToStart(); spokenChunk = -1;
-    playTimer = setTimeout(() => playChunk(), 650);
-    return;
-  }
-  const ch = stageChunks[Math.max(0, chunkAt(lastDone))];
-  const end = ch.start + ch.len;
-  stopAt = end >= n ? null : T(end);
-  player.play();
-}
-function setAlgView(v, { quiet = false } = {}) {
-  prefs.algView = v; savePrefs();
-  $$("#alg-view button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.algview === v)));
-  const combos = v === "combos";
-  $("alg-text").hidden = combos;
-  $("combo-view").hidden = !combos;
-  const note = document.querySelector(".alg-note");
-  if (note) note.hidden = combos;
-  if (!quiet && info.playing) { clearTimers(); player.pause(); hush(); }
-}
-$$("#alg-view button").forEach((b) => (b.onclick = () => setAlgView(b.dataset.algview)));
-$("speak-btn").onclick = () => setSpeak(!prefs.speak);
-if (!canSpeak) $("speak-btn").hidden = true;
-$("combo-tiles").addEventListener("click", (e) => {
-  const nameBtn = e.target.closest(".ct-nameit");
-  if (nameBtn) { openNameForm(Number(nameBtn.dataset.ci)); return; }
-  const main = e.target.closest(".ct-main");
-  if (main) playChunk(Number(main.dataset.ci));
-});
 
-/* ---- naming your own combos ---- */
+/* Tooltip on a named group: pointer hover, keyboard focus, or a tap (alongside tap-to-jump). */
+const tip = $("combo-tip");
+let tipTimer = 0;
+function showTip(group, autoHide = false) {
+  const combo = allCombos().find((x) => x.name === group.dataset.combo);
+  if (!combo) return;
+  clearTimeout(tipTimer);
+  tip.innerHTML = `<strong><i style="--hue:var(--hue-${hueOf(combo)})"></i>${esc(combo.name)}</strong>${combo.desc ? `<span>${esc(combo.desc)}</span>` : `<span>Your combo · ${esc(pretty(combo.moves))}</span>`}`;
+  tip.hidden = false;
+  const r = group.getBoundingClientRect(), t = tip.getBoundingClientRect();
+  const left = Math.max(8, Math.min(innerWidth - t.width - 8, r.left + r.width / 2 - t.width / 2));
+  const above = r.top - t.height - 8;
+  tip.style.left = `${left}px`;
+  tip.style.top = `${above > 8 ? above : r.bottom + 8}px`;
+  if (autoHide) tipTimer = setTimeout(hideTip, 2600);
+}
+function hideTip() { clearTimeout(tipTimer); tip.hidden = true; }
+const namedGroupOf = (el) => el?.closest?.(".twisty-alg-grouping[data-combo]") || null;
+function wireViewer(viewer) {
+  const root = viewer.shadowRoot;
+  root.addEventListener("pointerover", (e) => { const g = namedGroupOf(e.target); if (g && e.pointerType !== "touch") showTip(g); });
+  root.addEventListener("pointerout", (e) => { const g = namedGroupOf(e.target); if (g && e.pointerType !== "touch" && !g.contains(e.relatedTarget)) hideTip(); });
+  root.addEventListener("pointerup", (e) => { const g = namedGroupOf(e.target); if (g && e.pointerType === "touch") showTip(g, true); });
+  root.addEventListener("focusin", (e) => { const g = namedGroupOf(e.target); if (g) showTip(g); });
+  root.addEventListener("focusout", hideTip);
+}
+addEventListener("scroll", hideTip, { passive: true, capture: true });
+addEventListener("resize", hideTip);
+document.addEventListener("pointerdown", (e) => { if (!e.composedPath().some((n) => n.dataset?.combo)) hideTip(); });
+
+/* Legend: one muted line under the algorithm, only when the case has named combos. */
+function renderLegend(c) {
+  const seen = [];
+  for (const ch of segment(c)) if (ch.combo && !seen.includes(ch.combo)) seen.push(ch.combo);
+  const box = $("combo-legend");
+  box.hidden = !seen.length;
+  box.innerHTML = seen.map((x) => `<span class="lg-item" data-combo="${esc(x.name)}"><i style="--hue:var(--hue-${hueOf(x)})"></i>${esc(x.name)}</span>`).join("");
+}
+function highlightGroups(name) {
+  const root = $("alg-viewer").shadowRoot;
+  if (!root) return;
+  root.querySelectorAll(".twisty-alg-grouping[data-combo]").forEach((g) => g.toggleAttribute("data-hl", g.dataset.combo === name));
+}
+$("combo-legend").addEventListener("pointerover", (e) => { const it = e.target.closest(".lg-item"); if (it) highlightGroups(it.dataset.combo); });
+$("combo-legend").addEventListener("pointerleave", () => highlightGroups(null));
+
+/* ---- custom combos ---- */
 const MOVE_RE = /^[RLUDFBMESrludfbxyz](2'?|')?$/;
 function validateCombo(name, moves, { except = null } = {}) {
   name = (name || "").trim().replace(/\s+/g, " ");
@@ -487,10 +419,10 @@ function casesUsing(combo) {
   for (const t of ["pll", "oll"]) DATA[t].forEach((c, i) => { if (segment(c).some((ch) => ch.combo === combo)) out.push({ t, i, c }); });
   return out;
 }
+/* Custom combos change the grouping (and so the played string) of every case that contains them. */
 function combosChanged() {
   comboLibCache = null; segCache.clear();
-  if (!$("learn").hidden) renderComboTiles(curCase());
-  if (pRevealed && practiceCase) $("p-recap").innerHTML = recapHTML(segment(practiceCase));
+  if (!$("learn").hidden && !info.playing) show(curIdx(), { scroll: false });
   renderComboList();
 }
 function addCombo(name, moves) {
@@ -502,56 +434,30 @@ function addCombo(name, moves) {
   const n = casesUsing(combo).length;
   return { ok: true, combo, n, msg: `Saved “${combo.name}”. It shows up in ${n} case${n === 1 ? "" : "s"}.` };
 }
-function openNameForm(ci) {
-  const ch = stageChunks[ci];
-  const tile = $("combo-tiles").querySelector(`.ctile[data-ci="${ci}"]`);
-  if (!ch || !tile) return;
-  tile.classList.add("naming");
-  tile.innerHTML = `<form class="ct-form" novalidate>
-      <label class="sr-only" for="ct-input">Name for ${esc(pretty(ch.moves))}</label>
-      <input id="ct-input" type="text" maxlength="32" placeholder="Name it" autocomplete="off">
-      <span class="ct-moves">${esc(pretty(ch.moves))}</span>
-      <span class="ct-form-btns"><button type="submit" class="ct-save">Save</button><button type="button" class="ct-cancel" aria-label="Cancel">Cancel</button></span>
-      <span class="ct-err" role="alert"></span>
-    </form>`;
-  const form = tile.querySelector("form"), input = tile.querySelector("input");
-  input.focus();
-  const cancel = () => renderComboTiles(curCase());
-  form.onsubmit = (e) => {
-    e.preventDefault();
-    const r = addCombo(input.value, ch.moves);
-    if (!r.ok) { tile.querySelector(".ct-err").textContent = r.msg; input.focus(); return; }
-    toast(r.msg);
-  };
-  tile.querySelector(".ct-cancel").onclick = cancel;
-  input.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(); } });
-}
 
 /* ---- Notation: the combo library ---- */
 const expandedUse = new Set();
-function chipName(c) { return c.name; }
-function openCaseInCombos(t, i) {
+function openCase(t, i) {
   prefs.cur[t] = i;
   Object.assign(filters[t], { status: "all", group: "", q: "" });
-  setAlgView("combos", { quiet: true });
   setTab(t);
 }
 function renderComboList() {
   const box = $("combo-list");
-  if (!box) return;
   box.innerHTML = "";
   for (const combo of allCombos()) {
     const used = casesUsing(combo);
     const shown = expandedUse.has(combo) ? used : used.slice(0, 8);
     const art = document.createElement("article");
     art.className = `combo-item${combo.builtin ? "" : " custom"}`;
+    art.style.setProperty("--hue", `var(--hue-${hueOf(combo)})`);
     art.innerHTML = `
       <button type="button" class="ci-play" aria-label="Play ${esc(combo.name)} on the cube" title="Play on the cube"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
       <div class="ci-body">
         <div class="ci-head"><strong class="ci-name">${esc(combo.name)}</strong>${combo.builtin ? "" : `<span class="ci-badge">Yours</span>`}<code class="ci-moves">${esc(pretty(combo.moves))}</code></div>
         ${combo.desc ? `<p class="ci-desc">${esc(combo.desc)}</p>` : ""}
         <div class="ci-used">${used.length
-          ? `<span class="ci-used-label">Used in</span>${shown.map((u) => `<button type="button" class="chip mini" data-t="${u.t}" data-i="${u.i}" title="Open ${esc(u.c.name)} in combos view">${esc(chipName(u.c))}</button>`).join("")}${used.length > shown.length ? `<button type="button" class="chip mini more" aria-label="Show all ${used.length} cases">+${used.length - shown.length} more</button>` : ""}`
+          ? `<span class="ci-used-label">Used in</span>${shown.map((u) => `<button type="button" class="chip mini" data-t="${u.t}" data-i="${u.i}" title="Open ${esc(u.c.name)}">${esc(u.c.name)}</button>`).join("")}${used.length > shown.length ? `<button type="button" class="chip mini more" aria-label="Show all ${used.length} cases">+${used.length - shown.length} more</button>` : ""}`
           : `<span class="ci-used-label">Not used in any case yet</span>`}</div>
       </div>
       ${combo.builtin ? "" : `<div class="ci-actions">
@@ -562,7 +468,7 @@ function renderComboList() {
       $$(".combo-item").forEach((x) => x.classList.toggle("playing", x === art));
       pickMove(combo.moves, combo.desc ? `${combo.name}: ${combo.desc}` : combo.name);
     };
-    art.querySelectorAll(".chip.mini[data-t]").forEach((b) => (b.onclick = () => openCaseInCombos(b.dataset.t, Number(b.dataset.i))));
+    art.querySelectorAll(".chip.mini[data-t]").forEach((b) => (b.onclick = () => openCase(b.dataset.t, Number(b.dataset.i))));
     const more = art.querySelector(".chip.more");
     if (more) more.onclick = () => { expandedUse.add(combo); renderComboList(); };
     if (!combo.builtin) {
@@ -577,20 +483,19 @@ function renderComboList() {
   }
 }
 function startRename(art, combo) {
-  const nameEl = art.querySelector(".ci-name");
   const form = document.createElement("form");
   form.className = "ci-rename-form";
   form.noValidate = true;
-  form.innerHTML = `<label class="sr-only" for="ci-rename-input">New name for ${esc(combo.name)}</label><input id="ci-rename-input" type="text" maxlength="32" value="${esc(combo.name)}" autocomplete="off"><button type="submit" class="ct-save">Save</button><button type="button" class="ct-cancel">Cancel</button><span class="ct-err" role="alert"></span>`;
-  nameEl.replaceWith(form);
+  form.innerHTML = `<label class="sr-only" for="ci-rename-input">New name for ${esc(combo.name)}</label><input id="ci-rename-input" type="text" maxlength="32" value="${esc(combo.name)}" autocomplete="off"><button type="submit" class="ci-save">Save</button><button type="button" class="ci-cancel">Cancel</button><span class="ci-err" role="alert"></span>`;
+  art.querySelector(".ci-name").replaceWith(form);
   const input = form.querySelector("input");
   input.focus(); input.select();
-  form.querySelector(".ct-cancel").onclick = () => renderComboList();
+  form.querySelector(".ci-cancel").onclick = () => renderComboList();
   input.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); renderComboList(); } });
   form.onsubmit = (e) => {
     e.preventDefault();
     const v = validateCombo(input.value, combo.moves, { except: combo });
-    if (!v.ok) { form.querySelector(".ct-err").textContent = v.msg; return; }
+    if (!v.ok) { form.querySelector(".ci-err").textContent = v.msg; return; }
     combo.name = v.name;
     saveCombos(); combosChanged(); toast(`Renamed to “${v.name}”`);
   };
@@ -612,14 +517,14 @@ function show(i, { scroll = true } = {}) {
   const c = s[idx];
   clearTimers();
   player.pause();
-  hush(); spokenChunk = -1; lastDone = 0; lastInProgress = false;
   player.experimentalSetupAnchor = "start";
   player.experimentalSetupAlg = c.setup;
   player.alg = playAlg(c);
   player.timestamp = 0;
   player.jumpToStart();
   computeLeaves(c);
-  renderComboTiles(c);
+  setViewerCombos($("alg-viewer"), c);
+  renderLegend(c);
   setTail($("alg-viewer"), c);
   $("case-setup").textContent = pretty(setupMoves(c));
   $("start-thumb").innerHTML = `<span>Start</span>${thumb(c, learnTab === "oll")}`;
@@ -817,7 +722,7 @@ function setTab(t, { initial = false } = {}) {
     $("how-to-read").textContent = READ[learnTab];
     renderChips(); renderLists(); updateProgress(); show(curIdx());
   } else {
-    clearTimers(); player.pause(); hush();
+    clearTimers(); player.pause();
     updateProgress();
     history.replaceState(null, "", `#${t}`);
   }
@@ -842,7 +747,7 @@ $("focus-btn").onclick = () => setFocus(!prefs.focus);
 $("scrub").addEventListener("pointerdown", (e) => {
   const r = e.currentTarget.getBoundingClientRect();
   const f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-  clearTimers(); player.pause(); hush();
+  clearTimers(); player.pause();
   player.timestamp = range.start + f * (range.end - range.start);
 });
 $("copy-btn").onclick = copyAlg;
@@ -953,7 +858,7 @@ function reveal() {
   $("p-answer").hidden = false;
   pPlayer.alg = (undo ? `${undo} ` : "") + playAlg(c);
   setTail($("p-alg-viewer"), c);
-  $("p-recap").innerHTML = recapHTML(segment(c));
+  setViewerCombos($("p-alg-viewer"), c);
   pPlayer.timestamp = 0;
   pPlayer.jumpToStart();
   // A short beat on the starting position before the solve plays.
@@ -1114,8 +1019,6 @@ document.addEventListener("keydown", (e) => {
       ArrowDown: () => move(1), ArrowUp: () => move(-1), j: () => move(1), k: () => move(-1),
       r: restart, Home: restart, l: () => setLearned(curCase(), !store[curCase().id], $("learn-toggle")),
       o: () => setLoop(!prefs.loop), f: () => setFocus(!prefs.focus), c: copyAlg, v: cycleView,
-      m: () => { setAlgView(prefs.algView === "combos" ? "moves" : "combos"); toast(prefs.algView === "combos" ? "Combos view" : "Moves view"); },
-      s: () => canSpeak && setSpeak(!prefs.speak),
       "/": () => $("search").focus(),
       "-": () => bumpSpeed(-1), "_": () => bumpSpeed(-1), "+": () => bumpSpeed(1), "=": () => bumpSpeed(1),
     };
@@ -1153,8 +1056,6 @@ function bumpSpeed(d) {
   setSpeed(SPEEDS.includes(prefs.speed) ? prefs.speed : 1);
   setLoop(!!prefs.loop);
   $$("#view-toggle button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.view === prefs.view)));
-  setAlgView(prefs.algView, { quiet: true });
-  setSpeak(!!prefs.speak && canSpeak, true);
   renderComboList();
   $("learn").classList.toggle("focus", !!prefs.focus);
   $("focus-btn").setAttribute("aria-pressed", String(!!prefs.focus));
