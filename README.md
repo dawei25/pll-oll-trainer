@@ -13,7 +13,8 @@ Live: https://dawei25.github.io/pll-oll-trainer/
 - Compact grid, large cards, or a list with algorithms; search and filters by group or shape
 - Mark cases as learned and see how much of real solves your learned cases cover
 - Practice mode: random cases weighted by real-solve odds at a random angle, with a recognition timer and got it / missed tracking
-- Notation guide with animated moves and common triggers
+- Combos view: read any algorithm as named move combos (sexy move, sledgehammer, sune, …), play it one combo at a time, hear each combo said out loud, and name your own combos so they show up in every case that uses them
+- Notation guide with animated moves and a library of move combos, each with the cases that use it
 - Light and dark themes, keyboard shortcuts (press ? to see them), and links to a single case such as `#pll/Jb`
 
 Every algorithm was checked in a cube simulator: each keeps the first two layers solved and solves its case, covering the full PLL and OLL sets.
