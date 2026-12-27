@@ -2,93 +2,261 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PLL and OLL trainer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Last Layer Lab · PLL and OLL trainer</title>
 <meta name="author" content="David Wei">
-<link rel="stylesheet" href="styles.css">
-<style>
-  twisty-player { width: 100%; }
-  .tabs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-foreground); }
-  .row { cursor: pointer; }
-  .row:hover { background: var(--muted); }
-  .row.active { background: var(--accent); }
-  .thumb { width: 64px; height: 64px; flex: none; }
-  .moves-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
-  [hidden] { display: none !important; }
-</style>
+<meta name="description" content="A visual trainer for all 21 PLL and 57 OLL cases, with an animated 3D cube.">
+<meta name="theme-color" content="#fbf6ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14120f" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d1915'/%3E%3Crect x='5' y='5' width='6.5' height='6.5' rx='1.6' fill='%23fff'/%3E%3Crect x='12.75' y='5' width='6.5' height='6.5' rx='1.6' fill='%23ffd500'/%3E%3Crect x='20.5' y='5' width='6.5' height='6.5' rx='1.6' fill='%23fff'/%3E%3Crect x='5' y='12.75' width='6.5' height='6.5' rx='1.6' fill='%23009b48'/%3E%3Crect x='12.75' y='12.75' width='6.5' height='6.5' rx='1.6' fill='%23fff'/%3E%3Crect x='20.5' y='12.75' width='6.5' height='6.5' rx='1.6' fill='%23c41e3a'/%3E%3Crect x='5' y='20.5' width='6.5' height='6.5' rx='1.6' fill='%23fff'/%3E%3Crect x='12.75' y='20.5' width='6.5' height='6.5' rx='1.6' fill='%230046ad'/%3E%3Crect x='20.5' y='20.5' width='6.5' height='6.5' rx='1.6' fill='%23ff5800'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./styles.css?v=10">
 </head>
 <body>
-<main>
-<h1>PLL and OLL trainer</h1>
-<p class="text-muted-foreground text-ui-sm">Cases are sorted from most to least likely, so the first ones you learn come up most often in solves. Click a case to watch it on the 3D cube, then tick it once you know it.</p>
+<a class="skip" href="#main">Skip to content</a>
 
-<div class="tabs flex flex-wrap gap-2" role="tablist">
-  <button data-tab="pll" aria-pressed="true">PLL (21)</button>
-  <button data-tab="oll" aria-pressed="false">OLL (57)</button>
-  <button data-tab="practice" aria-pressed="false">Practice</button>
-  <button data-tab="notation" aria-pressed="false">Notation</button>
-</div>
-
-<section id="learn">
-  <div class="card">
-    <h3 id="case-title">Case</h3>
-    <twisty-player id="player" puzzle="3x3x3" viewer-link="none" experimental-setup-anchor="start" hint-facelets="floating" background="none" control-panel="bottom-row" camera-latitude="32" style="height: 300px"></twisty-player>
-    <div class="flex flex-wrap items-center gap-2 text-ui-sm">
-      <span class="tag" id="case-prob"></span>
-      <span class="tag" id="case-moves"></span>
-      <span class="tag" id="case-group"></span>
+<header class="topbar">
+  <a class="brand" href="./" aria-label="Last Layer Lab, home">
+    <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    <span class="brand-name">Last Layer <b>Lab</b></span>
+  </a>
+  <nav class="tabs" aria-label="Sections">
+    <button type="button" data-tab="pll" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 7h10M7 7l3-3M7 7l3 3M17 17H7m10 0-3-3m3 3-3 3"/></svg><span>PLL</span><small>21</small></button>
+    <button type="button" data-tab="oll"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 12h16M12 4v16"/></svg><span>OLL</span><small>57</small></button>
+    <button type="button" data-tab="practice"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 13V9.5M10 3h4"/></svg><span>Practice</span></button>
+    <button type="button" data-tab="notation"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19V5l7 9 7-9v14"/></svg><span>Notation</span></button>
+  </nav>
+  <div class="top-right">
+    <div class="top-progress" id="top-progress" title="Learned progress">
+      <svg viewBox="0 0 36 36" aria-hidden="true"><circle class="ring-bg" cx="18" cy="18" r="15"/><circle class="ring-fg" id="ring-fg" cx="18" cy="18" r="15" pathLength="100"/></svg>
+      <span id="top-progress-text">0/21</span>
     </div>
-    <p class="text-ui-sm" id="case-hint"></p>
-    <div class="text-ui-sm" style="font-family: var(--font-mono, monospace); font-size: 15px">
-      <twisty-alg-viewer id="alg-viewer" for="player"></twisty-alg-viewer>
-    </div>
-    <p class="text-ui-xs text-muted-foreground">The highlighted move is the one playing. The faded stickers floating beside the cube are the back faces, so you can see every piece move.</p>
-    <div class="flex flex-wrap items-center gap-2">
-      <button id="prev">Previous</button>
-      <button id="next">Next</button>
-      <label class="flex items-center gap-1 text-ui-sm">Speed
-        <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
-      </label>
-      <label class="flex items-center gap-1 text-ui-sm"><input type="checkbox" id="learned-box"> Learned</label>
-    </div>
+    <button type="button" class="icon-btn" id="help-btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h1M7 14h10"/></svg></button>
   </div>
+</header>
 
-  <p class="text-ui-xs text-muted-foreground" id="how-to-read"></p>
-  <p class="text-ui-sm" id="progress"></p>
-  <div id="list"></div>
+<main id="main">
+<!-- ============ LEARN (PLL / OLL) ============ -->
+<section id="learn" class="learn" aria-label="Learn cases">
+  <article class="stage" id="stage" aria-labelledby="case-title">
+    <div class="stage-head">
+      <div class="title-block">
+        <div class="eyebrow"><span class="num" id="case-num">#1</span><span class="dot" aria-hidden="true"></span><span id="case-group">Group</span></div>
+        <h1 id="case-title">Case</h1>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="learn-toggle" id="learn-toggle" aria-pressed="false" title="Mark as learned (L)">
+          <span class="lt-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+          <span class="lt-label">Mark learned</span>
+        </button>
+        <button type="button" class="icon-btn" id="focus-btn" aria-pressed="false" title="Focus mode (F)" aria-label="Focus mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg></button>
+      </div>
+    </div>
+
+    <div class="stage-body">
+      <div class="cube-col">
+        <div class="cube-wrap" id="cube-wrap">
+          <twisty-player id="player" puzzle="3x3x3" viewer-link="none" experimental-setup-anchor="start" hint-facelets="floating" background="none" control-panel="none" camera-latitude="32"></twisty-player>
+          <div class="cube-status" id="cube-status" aria-live="polite"><span class="cs-dot"></span><span id="cube-status-text">Starting position</span></div>
+          <button type="button" class="nav-arrow prev" id="prev" aria-label="Previous case (K)" title="Previous case (K or ↑)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button type="button" class="nav-arrow next" id="next" aria-label="Next case (J)" title="Next case (J or ↓)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+          <div class="start-thumb" id="start-thumb" aria-hidden="true" title="The case you start from"></div>
+          <button type="button" class="tap-play" id="tap-play" aria-hidden="true" tabindex="-1"><span><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></span><em>Press <kbd>Space</kbd> to play</em></button>
+        </div>
+        <div class="scrub-row">
+          <div class="scrub" id="scrub" title="Click to jump"><div class="scrub-fill" id="scrub-fill"></div></div>
+          <span class="move-count" id="move-count" aria-live="off" title="Moves done / total">0 / 0</span>
+        </div>
+        <div class="transport" role="group" aria-label="Playback">
+          <button type="button" class="t-btn" id="t-start" title="Back to case (R)" aria-label="Back to starting position"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg></button>
+          <button type="button" class="t-btn" id="t-back" title="Step back (←)" aria-label="Step back one move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6v12l-9-6zM6 6v12"/></svg></button>
+          <button type="button" class="t-play" id="t-play" title="Play / pause (Space)" aria-label="Play"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg></button>
+          <button type="button" class="t-btn" id="t-fwd" title="Step forward (→)" aria-label="Step forward one move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6v12l9-6zM18 6v12"/></svg></button>
+          <button type="button" class="t-btn" id="t-loop" aria-pressed="false" title="Loop: replays from the case, pausing on it each time (O)" aria-label="Loop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1"/></svg></button>
+          <div class="speed" role="radiogroup" aria-label="Speed" id="speed">
+            <button type="button" role="radio" data-speed="0.5" aria-checked="false">½×</button>
+            <button type="button" role="radio" data-speed="1" aria-checked="true">1×</button>
+            <button type="button" role="radio" data-speed="1.5" aria-checked="false">1.5×</button>
+            <button type="button" role="radio" data-speed="2" aria-checked="false">2×</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="info-col">
+        <div class="alg-box">
+          <div class="alg-top">
+            <span class="label">Algorithm</span>
+            <button type="button" class="copy-btn" id="copy-btn" title="Copy algorithm (C)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Copy</span></button>
+          </div>
+          <div class="alg-text"><twisty-alg-viewer id="alg-viewer" for="player"></twisty-alg-viewer></div>
+          <p class="auf-note" id="auf-note" hidden></p>
+          <p class="alg-note">Tap any move to jump there. Brackets are finger-trick groups.</p>
+        </div>
+
+        <div class="facts">
+          <div class="fact"><span class="label">Odds</span><strong id="case-odds">1 in 18</strong><span class="sub" id="case-pct">5.6%</span><span class="odds-bar" aria-hidden="true"><i id="odds-fill"></i></span></div>
+          <div class="fact"><span class="label">Moves</span><strong id="case-moves">9</strong><span class="sub">turns</span></div>
+          <div class="fact" id="fact-practice"><span class="label">Practice</span><strong id="case-practice">–</strong><span class="sub" id="case-practice-sub">not drilled yet</span></div>
+        </div>
+
+        <div class="hint">
+          <span class="hint-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></span>
+          <div><span class="label" id="hint-label">Recognize it</span><p id="case-hint">Hint</p></div>
+        </div>
+
+        <details class="setup" id="setup-box">
+          <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Set this case up on a real cube</summary>
+          <div class="setup-body">
+            <p>Hold a solved cube yellow on top, green in front, then do:</p>
+            <div class="setup-line"><code id="case-setup"></code><button type="button" class="copy-btn small" id="copy-setup" title="Copy setup moves"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Copy</span></button></div>
+          </div>
+        </details>
+
+        <details class="how-to" id="how-to"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>How to read the picture</summary><p id="how-to-read"></p></details>
+      </div>
+    </div>
+
+    <div class="strip-wrap" id="strip-wrap">
+      <div class="strip-head"><span id="strip-count">Case 1 of 21</span><span class="strip-keys"><kbd>J</kbd><kbd>K</kbd> to switch</span></div>
+      <div class="strip" id="strip" role="listbox" aria-label="Cases"></div>
+    </div>
+  </article>
+
+  <aside class="library" id="library" aria-label="Case library">
+    <div class="lib-head">
+      <div class="progress-block">
+        <div class="pb-row"><strong id="prog-count">0 of 21 learned</strong><span id="prog-cover">covers 0% of solves</span></div>
+        <div class="pb-bar" id="prog-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Cases learned"><i id="prog-bar"></i></div>
+      </div>
+      <div class="search-row">
+        <div class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+          <input id="search" type="search" placeholder="Search cases" autocomplete="off" aria-label="Search cases by name or group">
+          <kbd>/</kbd>
+        </div>
+        <div class="view-toggle" role="radiogroup" aria-label="Library view" id="view-toggle">
+          <button type="button" role="radio" data-view="compact" aria-checked="true" aria-label="Compact grid" title="Compact grid (V)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="3.5" width="4.5" height="4.5" rx="1"/><rect x="16" y="3.5" width="4.5" height="4.5" rx="1"/><rect x="3.5" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="16" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="3.5" y="16" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="16" width="4.5" height="4.5" rx="1"/><rect x="16" y="16" width="4.5" height="4.5" rx="1"/></svg></button>
+          <button type="button" role="radio" data-view="cards" aria-checked="false" aria-label="Large cards" title="Large cards (V)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></button>
+          <button type="button" role="radio" data-view="list" aria-checked="false" aria-label="List with algorithms" title="List with algorithms (V)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="4.5" height="4.5" rx="1"/><rect x="3.5" y="14.5" width="4.5" height="4.5" rx="1"/><path d="M11 5.5h9.5M11 8.5h6M11 15.5h9.5M11 18.5h6"/></svg></button>
+        </div>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="Show" id="status-filter">
+        <button type="button" role="radio" data-status="all" aria-checked="true">All <small id="cnt-all"></small></button>
+        <button type="button" role="radio" data-status="todo" aria-checked="false">To learn <small id="cnt-todo"></small></button>
+        <button type="button" role="radio" data-status="done" aria-checked="false">Learned <small id="cnt-done"></small></button>
+      </div>
+      <div class="chips" id="group-chips" role="group" aria-label="Filter by group"></div>
+    </div>
+    <div class="grid" id="grid" role="list"></div>
+    <p class="empty" id="empty" hidden>No cases match. <button type="button" id="clear-filters">Clear filters</button></p>
+  </aside>
 </section>
 
-<section id="practice" hidden>
-  <div class="card">
-    <h3>Practice</h3>
-    <div class="flex flex-wrap items-center gap-3 text-ui-sm">
-      <label class="flex items-center gap-1">Set
-        <select id="p-set"><option value="pll">PLL</option><option value="oll">OLL</option><option value="both">Both</option></select>
-      </label>
-      <label class="flex items-center gap-1"><input type="checkbox" id="p-learned" checked> Only cases I've learned</label>
+<!-- ============ PRACTICE ============ -->
+<section id="practice" class="practice" aria-label="Practice" hidden>
+  <div class="p-stage">
+    <div class="p-cube">
+      <twisty-player id="p-player" puzzle="3x3x3" viewer-link="none" hint-facelets="floating" background="none" control-panel="none" camera-latitude="32" experimental-setup-anchor="start"></twisty-player>
+      <div class="p-timer" id="p-timer" aria-live="off">0.0<small>s</small></div>
+      <div class="p-auf" id="p-auf" hidden></div>
     </div>
-    <p class="text-ui-xs text-muted-foreground">Cases come up as often as they would in real solves, turned to a random angle. Name the case and do the algorithm on your cube, then reveal to check.</p>
-    <twisty-player id="p-player" puzzle="3x3x3" viewer-link="none" hint-facelets="floating" background="none" control-panel="none" camera-latitude="32" style="height: 280px"></twisty-player>
-    <p class="text-ui-sm" id="p-answer"></p>
-    <div class="flex flex-wrap gap-2">
-      <button id="p-reveal">Reveal and play</button>
-      <button id="p-next">Next case</button>
+    <div class="p-panel">
+      <div class="p-settings">
+        <div class="seg small" role="radiogroup" aria-label="Case set" id="p-set">
+          <button type="button" role="radio" data-set="pll" aria-checked="true">PLL</button>
+          <button type="button" role="radio" data-set="oll" aria-checked="false">OLL</button>
+          <button type="button" role="radio" data-set="both" aria-checked="false">Both</button>
+        </div>
+        <label class="switch"><input type="checkbox" id="p-learned" checked><span class="sw" aria-hidden="true"></span>Only learned</label>
+        <label class="switch"><input type="checkbox" id="p-weak"><span class="sw" aria-hidden="true"></span>Favor misses</label>
+      </div>
+
+      <div class="p-card" id="p-card">
+        <div class="p-prompt" id="p-prompt">
+          <span class="label">Which case is this?</span>
+          <p class="p-big">Name it, then do it on your cube.</p>
+          <p class="p-note" id="p-note"></p>
+          <button type="button" class="btn primary wide" id="p-reveal">Reveal &amp; play <kbd>Space</kbd></button>
+          <button type="button" class="linkish center" id="p-skip">Skip this one <kbd>N</kbd></button>
+        </div>
+        <div class="p-answer" id="p-answer" hidden>
+          <span class="label" id="p-answer-label">Answer</span>
+          <p class="p-big" id="p-name"></p>
+          <p class="p-auf-note" id="p-auf-note"></p>
+          <div class="p-alg"><twisty-alg-viewer id="p-alg-viewer" for="p-player"></twisty-alg-viewer></div>
+          <div class="p-grade">
+            <button type="button" class="btn miss" id="p-miss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>Missed <kbd>M</kbd></button>
+            <button type="button" class="btn got" id="p-got"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Got it <kbd>G</kbd></button>
+          </div>
+          <button type="button" class="linkish" id="p-replay">Replay solution <kbd>R</kbd></button>
+        </div>
+      </div>
+
+      <div class="p-stats">
+        <div><span class="label">This session</span><strong id="ps-count">0</strong><span class="sub">cases</span></div>
+        <div><span class="label">Accuracy</span><strong id="ps-acc">–</strong><span class="sub" id="ps-streak">streak 0</span></div>
+        <div><span class="label">Avg recognition</span><strong id="ps-time">–</strong><span class="sub">to reveal</span></div>
+      </div>
+      <div class="p-weak" id="p-weak-list"></div>
+      <button type="button" class="linkish subtle" id="p-reset" hidden>Reset practice history</button>
+      <p class="p-keys"><kbd>Space</kbd> reveal · <kbd>G</kbd> got it · <kbd>M</kbd> missed · <kbd>N</kbd> skip</p>
     </div>
-    <p class="text-ui-sm text-muted-foreground" id="p-score"></p>
   </div>
 </section>
 
-<section id="notation" hidden>
-  <div class="card">
-    <h3>Notation</h3>
-    <p class="text-ui-sm">Each letter is a face, turned a quarter turn clockwise as if you were looking straight at that face. An apostrophe (R′) means counterclockwise, and a 2 (R2) means a half turn. Lowercase (r) turns two layers at once. M is the middle slice, turned the same way as L. x, y and z turn the whole cube, the same way as R, U and F. Click a move to watch it.</p>
-    <twisty-player id="n-player" puzzle="3x3x3" experimental-setup-alg="z2" viewer-link="none" background="none" control-panel="none" camera-latitude="32" style="height: 240px"></twisty-player>
-    <p class="text-ui-sm" id="n-label">Pick a move.</p>
-    <div class="moves-grid" id="n-moves"></div>
+<!-- ============ NOTATION ============ -->
+<section id="notation" class="notation" aria-label="Notation" hidden>
+  <div class="n-stage">
+    <div class="n-cube">
+      <twisty-player id="n-player" puzzle="3x3x3" viewer-link="none" experimental-setup-anchor="start" background="none" control-panel="none" camera-latitude="32"></twisty-player>
+      <div class="n-label" aria-live="polite"><strong id="n-move">R</strong><span id="n-desc">Pick a move to watch it.</span></div>
+      <button type="button" class="btn ghost" id="n-replay">Replay <kbd>Space</kbd></button>
+    </div>
+    <div class="n-panel">
+      <h1 class="n-title">Cube notation</h1>
+      <p class="n-intro">Each letter is a face, turned a <b>quarter turn clockwise</b> as if you were looking straight at it. <code>′</code> means counter‑clockwise, <code>2</code> a half turn. Lowercase turns two layers. Brackets in algorithms group moves you do in one flowing finger trick.</p>
+      <div id="n-groups"></div>
+      <div class="faces-key" aria-label="Your color scheme">
+        <span><i style="--c:var(--c-yellow)"></i>U top</span><span><i style="--c:var(--c-green)"></i>F front</span><span><i style="--c:var(--c-orange)"></i>R right</span><span><i style="--c:var(--c-red)"></i>L left</span><span><i style="--c:var(--c-blue)"></i>B back</span><span><i style="--c:var(--c-white)"></i>D bottom</span>
+      </div>
+    </div>
   </div>
 </section>
 
-<script type="module" src="./app.js?v=8"></script>
+<footer class="keys-foot" id="keys-foot">
+  <span><kbd>Space</kbd> play</span><span><kbd>←</kbd><kbd>→</kbd> step</span><span><kbd>J</kbd><kbd>K</kbd> case</span><span><kbd>R</kbd> back to case</span><span><kbd>L</kbd> learned</span><span><kbd>F</kbd> focus</span><span><kbd>?</kbd> all</span>
+</footer>
 </main>
+
+<dialog id="help" aria-labelledby="help-title">
+  <div class="help-head"><h2 id="help-title">Keyboard shortcuts</h2><button type="button" class="icon-btn" id="help-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="help-cols">
+    <dl>
+      <dt><kbd>Space</kbd></dt><dd>Play / pause</dd>
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Step one move</dd>
+      <dt><kbd>R</kbd> <kbd>Home</kbd></dt><dd>Back to the case</dd>
+      <dt><kbd>O</kbd></dt><dd>Loop on / off</dd>
+      <dt><kbd>-</kbd> <kbd>+</kbd></dt><dd>Slower / faster</dd>
+    </dl>
+    <dl>
+      <dt><kbd>J</kbd> <kbd>↓</kbd></dt><dd>Next case</dd>
+      <dt><kbd>K</kbd> <kbd>↑</kbd></dt><dd>Previous case</dd>
+      <dt><kbd>L</kbd></dt><dd>Toggle learned</dd>
+      <dt><kbd>C</kbd></dt><dd>Copy algorithm</dd>
+      <dt><kbd>F</kbd></dt><dd>Focus mode</dd>
+      <dt><kbd>/</kbd></dt><dd>Search</dd>
+      <dt><kbd>V</kbd></dt><dd>Grid / cards / list</dd>
+      <dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Switch tab</dd>
+    </dl>
+  </div>
+  <p class="help-foot">Practice: <kbd>Space</kbd> reveal, <kbd>G</kbd> got it, <kbd>M</kbd> missed, <kbd>N</kbd> skip.</p>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="confetti" id="confetti" aria-hidden="true"></div>
+
+<script type="module" src="./app.js?v=10"></script>
 </body>
 </html>
