@@ -490,9 +490,6 @@ main > section { scroll-margin-top: 200px; } /* a #practice / #notation link ope
 .d-statgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .d-statgrid > div { border: 1px solid var(--line); border-radius: 10px; padding: 7px 8px; min-width: 0; }
 .d-statgrid strong { display: block; font: 700 15.5px/1.2 var(--mono); letter-spacing: -.02em; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.d-slow { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-.d-slow .label { width: 100%; }
-.d-slow b { font-family: var(--mono); font-weight: 700; margin-left: 2px; }
 .d-times-head { display: flex; align-items: center; justify-content: space-between; }
 .d-times-actions { display: flex; gap: 6px; }
 .chip:disabled { opacity: .4; cursor: default; }
@@ -765,3 +762,16 @@ dialog::backdrop { background: rgba(20, 14, 8, .35); backdrop-filter: blur(3px);
 /* The scramble of the solve just timed, so it can be checked against the cube */
 .d-rscr { order: 9; flex-basis: 100%; font: 500 12.5px/1.4 var(--mono); color: var(--ink-3); }
 .d-rscr:empty { display: none; }
+
+/* Average by case: every timed case, slowest first */
+.d-slow { display: flex; flex-direction: column; gap: 6px; }
+.d-pc { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 13.5px; }
+.d-pc th { font-weight: 600; font-size: 10.5px; line-height: 1; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); text-align: right; padding: 8px 10px 6px; background: var(--bg-2); }
+.d-pc th:first-child, .d-pc td:first-child { text-align: left; }
+.d-pc td { padding: 5px 10px; border-top: 1px solid var(--line); text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.d-pc td:first-child { font-family: inherit; font-weight: 600; }
+.d-pc tbody tr { cursor: pointer; transition: background .12s; }
+.d-pc tbody tr:hover, .d-pc tbody tr:focus-visible { background: var(--bg-2); outline: none; }
+.d-pc td.few { color: var(--ink-3); }
+.d-pc td.up { color: var(--good-ink); }
+.d-pc td.down { color: var(--bad); }

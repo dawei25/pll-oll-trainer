@@ -1,6 +1,6 @@
 import { Alg } from "./entry.js";
-import { DATA } from "./data.js?v=18";
-import { SCRAMBLES } from "./scrambles.js?v=18";
+import { DATA } from "./data.js?v=20";
+import { SCRAMBLES } from "./scrambles.js?v=20";
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -1109,12 +1109,18 @@ function renderStats() {
     const c = caseById.get(r.id);
     return `<li${r.t === best ? ' class="pb"' : ""}><span class="tn">${n - k}</span><span class="tc" title="${esc(pretty(r.s))}">${esc(c.name)}</span><span class="tt">${fmt(r.t)}</span><button type="button" class="tx" data-at="${r.at}" aria-label="Delete ${fmt(r.t)} (${esc(c.name)})" title="Delete">×</button></li>`;
   }).join("");
-  // slowest cases by average time
+  // average for every case timed in this set: all solves and the last 5, slowest first
   const per = new Map();
-  for (const r of mine) { const p = per.get(r.id) || { sum: 0, n: 0 }; p.sum += r.t; p.n++; per.set(r.id, p); }
-  const slow = [...per].map(([id, p]) => ({ c: caseById.get(id), avg: p.sum / p.n, n: p.n })).sort((a, b) => b.avg - a.avg).slice(0, 4);
-  $("d-slow").hidden = per.size < 2;
-  $("d-slow").innerHTML = `<span class="label">Slowest cases · tap to study</span>${slow.map((x) => `<button type="button" class="chip mini" data-id="${esc(x.c.id)}" title="${x.n} solve${x.n === 1 ? "" : "s"}">${esc(x.c.name)} <b>${fmt(x.avg)}</b></button>`).join("")}`;
+  for (const r of mine) { if (!per.has(r.id)) per.set(r.id, []); per.get(r.id).push(r.t); } // oldest first
+  const avgMs = (ts) => ts.reduce((x, y) => x + y, 0) / ts.length;
+  const rows = [...per].map(([id, ts]) => ({ c: caseById.get(id), n: ts.length, avg: avgMs(ts), last5: avgMs(ts.slice(-5)) }))
+    .sort((a, b) => b.avg - a.avg);
+  $("d-slow").hidden = !rows.length;
+  $("d-slow").innerHTML = `<span class="label">Average by case · tap to study</span>
+    <table class="d-pc"><thead><tr><th>Case</th><th>Solves</th><th>Average</th><th>Last 5</th></tr></thead><tbody>${rows.map((x) => {
+      const trend = x.n > 5 ? (x.last5 < x.avg * 0.97 ? "up" : x.last5 > x.avg * 1.03 ? "down" : "") : "";
+      return `<tr data-id="${esc(x.c.id)}" tabindex="0" title="Open ${esc(x.c.name)}"><td>${esc(x.c.name)}</td><td>${x.n}</td><td>${fmt(x.avg)}</td><td class="${trend}${x.n < 5 ? " few" : ""}"${x.n < 5 ? ` title="Only ${x.n} solve${x.n === 1 ? "" : "s"} so far"` : ""}>${fmt(x.last5)}</td></tr>`;
+    }).join("")}</tbody></table>`;
 }
 $("d-times").addEventListener("click", (e) => {
   const b = e.target.closest(".tx");
@@ -1133,6 +1139,7 @@ $("d-clear").onclick = () => {
   times = times.filter((r) => !(caseById.has(r.id) && setOf(r.id) === set));
   saveTimes(); renderStats();
 };
+$("d-slow").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.closest("[data-id]")) e.target.click(); });
 $("d-slow").addEventListener("click", (e) => {
   const b = e.target.closest("[data-id]");
   if (!b) return;
