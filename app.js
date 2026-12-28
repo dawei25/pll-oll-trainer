@@ -1,6 +1,6 @@
 import { Alg } from "./entry.js";
-import { DATA } from "./data.js?v=17";
-import { SCRAMBLES } from "./scrambles.js?v=17";
+import { DATA } from "./data.js?v=18";
+import { SCRAMBLES } from "./scrambles.js?v=18";
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -856,15 +856,22 @@ const fmt = (ms) => {
 };
 
 /* ---- scramble ---- */
-let cur = null; // { id, s }
+/* The scramble on screen is kept across reloads, so the case named after a solve always belongs to the
+   scramble you actually did, even if the page reloaded while you were scrambling. */
+const loadCur = () => { const c = load("ll-cur", null); return c && SCRAMBLES[c.id]?.includes(c.s) ? c : null; };
+let cur = loadCur(); // { id, s }
 let last = null; // the last recorded solve
 function newScramble() {
   const ids = poolIds(prefs.pset);
   if (!ids.length) { cur = null; renderScramble(); return; }
-  const choices = ids.length > 1 && cur ? ids.filter((id) => id !== cur.id) : ids;
-  const id = choices[Math.floor(Math.random() * choices.length)];
+  // Any case can come up next, repeats included, so the next case can't be guessed; only the exact same
+  // scramble is never shown twice in a row.
+  const id = ids[Math.floor(Math.random() * ids.length)];
   const list = SCRAMBLES[id];
-  cur = { id, s: list[Math.floor(Math.random() * list.length)] };
+  const fresh = list.filter((x) => !cur || x !== cur.s);
+  const from = fresh.length ? fresh : list;
+  cur = { id, s: from[Math.floor(Math.random() * from.length)] };
+  localStorage.setItem("ll-cur", JSON.stringify(cur));
   renderScramble();
   if (cubeMode !== "watch") setCubeMode($("d-showcube").checked ? "scramble" : "hidden");
 }
@@ -998,6 +1005,7 @@ function showResult(rec) {
   $("d-case").textContent = c.name;
   $("d-last").textContent = `${fmt(rec.t)} s`;
   $("d-aufs").textContent = "";
+  $("d-rscr").textContent = `Scramble: ${pretty(rec.s)}`;
   solveFor(rec).then((r) => {
     if (rec !== last || !r) return;
     const bits = [r.pre && `pre-AUF ${pretty(r.pre)}`, r.post && `post-AUF ${pretty(r.post)}`].filter(Boolean);
