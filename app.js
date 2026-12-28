@@ -1,6 +1,6 @@
 import { Alg } from "./entry.js";
-import { DATA } from "./data.js?v=20";
-import { SCRAMBLES } from "./scrambles.js?v=20";
+import { DATA } from "./data.js?v=21";
+import { SCRAMBLES } from "./scrambles.js?v=21";
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -861,12 +861,32 @@ const fmt = (ms) => {
 const loadCur = () => { const c = load("ll-cur", null); return c && SCRAMBLES[c.id]?.includes(c.s) ? c : null; };
 let cur = loadCur(); // { id, s }
 let last = null; // the last recorded solve
+/* How likely each case in the pool is to come up next.
+   Slower: the case's last-5 average compared with the middle case of the pool, squared, kept between ½× and 4×
+   (a case 1.5× slower than the middle comes up about 2.3× as often). Cases never timed count as fairly slow (1.5×).
+   Newer: fewer timed solves weigh more: 3× with none, 2× after one, about 1.3× after five, fading toward 1×. */
+function caseWeights(ids) {
+  const byId = new Map(ids.map((id) => [id, []]));
+  for (const r of times) if (byId.has(r.id)) byId.get(r.id).push(r.t); // oldest first
+  const last5 = (ts) => { const l = ts.slice(-5); return l.reduce((x, y) => x + y, 0) / l.length; };
+  const avgs = [...byId.values()].filter((ts) => ts.length).map(last5).sort((x, y) => x - y);
+  const mid = avgs.length ? (avgs[(avgs.length - 1) >> 1] + avgs[avgs.length >> 1]) / 2 : 0;
+  return ids.map((id) => {
+    const ts = byId.get(id);
+    const slower = ts.length && mid ? Math.min(4, Math.max(0.5, (last5(ts) / mid) ** 2)) : 1.5;
+    const newer = 1 + 2 / (1 + ts.length);
+    return slower * newer;
+  });
+}
 function newScramble() {
   const ids = poolIds(prefs.pset);
   if (!ids.length) { cur = null; renderScramble(); return; }
-  // Any case can come up next, repeats included, so the next case can't be guessed; only the exact same
-  // scramble is never shown twice in a row.
-  const id = ids[Math.floor(Math.random() * ids.length)];
+  // Slower and newer cases come up more often (see caseWeights); any case can still come up next,
+  // repeats included, so the next case can't be guessed. Only the exact same scramble never repeats.
+  const w = caseWeights(ids);
+  let r = Math.random() * w.reduce((x, y) => x + y, 0), k = 0;
+  for (; k < ids.length - 1; k++) { r -= w[k]; if (r < 0) break; }
+  const id = ids[k];
   const list = SCRAMBLES[id];
   const fresh = list.filter((x) => !cur || x !== cur.s);
   const from = fresh.length ? fresh : list;
@@ -877,7 +897,7 @@ function newScramble() {
 }
 function renderScramble() {
   const n = poolIds(prefs.pset).length;
-  $("d-meta").textContent = `${prefs.pset.toUpperCase()} · ${n} case${n === 1 ? "" : "s"} in the pool`;
+  $("d-meta").textContent = `${prefs.pset.toUpperCase()} · ${n} case${n === 1 ? "" : "s"} in the pool${n > 1 ? " · slower and newer cases come up more" : ""}`;
   $("d-scramble").textContent = cur ? pretty(cur.s) : "Pick at least one case to get a scramble.";
   $("d-scramble").classList.toggle("empty", !cur);
   $("d-copy").disabled = !cur;
