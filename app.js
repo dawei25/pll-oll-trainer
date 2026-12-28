@@ -1,6 +1,6 @@
 import { Alg } from "./entry.js";
-import { DATA } from "./data.js?v=21";
-import { SCRAMBLES } from "./scrambles.js?v=21";
+import { DATA } from "./data.js?v=22";
+import { SCRAMBLES } from "./scrambles.js?v=22";
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -861,10 +861,10 @@ const fmt = (ms) => {
 const loadCur = () => { const c = load("ll-cur", null); return c && SCRAMBLES[c.id]?.includes(c.s) ? c : null; };
 let cur = loadCur(); // { id, s }
 let last = null; // the last recorded solve
-/* How likely each case in the pool is to come up next.
-   Slower: the case's last-5 average compared with the middle case of the pool, squared, kept between ½× and 4×
-   (a case 1.5× slower than the middle comes up about 2.3× as often). Cases never timed count as fairly slow (1.5×).
-   Newer: fewer timed solves weigh more: 3× with none, 2× after one, about 1.3× after five, fading toward 1×. */
+/* How likely each case in the pool is to come up next: only a gentle nudge toward slower and newer cases.
+   Slower: the case's last-5 average compared with the middle case of the pool, kept between 0.85× and 1.4×.
+   Cases never timed count as a little slow (1.2×).
+   Newer: fewer timed solves weigh a little more: 1.4× with none, 1.2× after one, about 1.07× after five, fading to 1×. */
 function caseWeights(ids) {
   const byId = new Map(ids.map((id) => [id, []]));
   for (const r of times) if (byId.has(r.id)) byId.get(r.id).push(r.t); // oldest first
@@ -873,8 +873,8 @@ function caseWeights(ids) {
   const mid = avgs.length ? (avgs[(avgs.length - 1) >> 1] + avgs[avgs.length >> 1]) / 2 : 0;
   return ids.map((id) => {
     const ts = byId.get(id);
-    const slower = ts.length && mid ? Math.min(4, Math.max(0.5, (last5(ts) / mid) ** 2)) : 1.5;
-    const newer = 1 + 2 / (1 + ts.length);
+    const slower = ts.length && mid ? Math.min(1.4, Math.max(0.85, last5(ts) / mid)) : 1.2;
+    const newer = 1 + 0.4 / (1 + ts.length);
     return slower * newer;
   });
 }
@@ -897,7 +897,7 @@ function newScramble() {
 }
 function renderScramble() {
   const n = poolIds(prefs.pset).length;
-  $("d-meta").textContent = `${prefs.pset.toUpperCase()} · ${n} case${n === 1 ? "" : "s"} in the pool${n > 1 ? " · slower and newer cases come up more" : ""}`;
+  $("d-meta").textContent = `${prefs.pset.toUpperCase()} · ${n} case${n === 1 ? "" : "s"} in the pool${n > 1 ? " · slower and newer cases come up a bit more" : ""}`;
   $("d-scramble").textContent = cur ? pretty(cur.s) : "Pick at least one case to get a scramble.";
   $("d-scramble").classList.toggle("empty", !cur);
   $("d-copy").disabled = !cur;
